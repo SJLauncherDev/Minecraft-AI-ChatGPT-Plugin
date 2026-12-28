@@ -10,10 +10,8 @@ services:
     envVars:
       - key: MCP_TRANSPORT
         value: streamable-http
-      # Render Free has an ephemeral filesystem. This path is suitable for
-      # testing only; use a managed external database for durable AI memory.
-      - key: MINECRAFT_AI_MEMORY_DB
-        value: /tmp/minecraft_ai_memory.sqlite3
+      # Set DATABASE_URL in the Render dashboard to the Neon pooled connection string.
+      # SQLite remains the local-development fallback when DATABASE_URL is absent.
       - key: MINECRAFT_AI_MEMORY_TOKEN
         generateValue: true
       - key: MINECRAFT_ALLOW_PRIVATE_SERVERS
