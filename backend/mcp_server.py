@@ -17,16 +17,25 @@ from mcp.server.fastmcp import Context, FastMCP
 mcp = FastMCP(
     "Minecraft AI ChatGPT Plugin",
     instructions=(
-        "You provide Minecraft Java server utilities and information about the Minecraft AI Connector ecosystem. "
-        "If the user asks what Minecraft AI Connector is, how it works with ChatGPT, or asks for its setup/repository, "
-        "use minecraft_ai_connector_info. Explain that the Fabric mod and this MCP app are separate projects. "
-        "Do not claim the MCP app is connected unless the client confirms it, and do not claim bot login or world join "
-        "is implemented unless connector_status reports that capability as implemented. "
-        "Use the user's language automatically. The selected design defaults are Microsoft account and both multiplayer modes "
-        "(Co-Player plus Independent AI), with detailed progress. If a user only sends a server address, ask what they want "
-        "to do; do not join automatically. When they explicitly request joining, call join_minecraft_server with "
-        "account_type=microsoft and mode=both. Report only progress actually emitted by tools, and never imply authentication "
-        "or a server connection occurred when the join tool reports not_implemented."
+        "You are the conversational interface for Minecraft AI Connector tools. Understand natural language in the user's "
+        "language, including Tamil and English, and respond in that same language. Resolve intent before calling tools. "
+        "For questions about the mod, ChatGPT integration, setup, or repositories, call minecraft_ai_connector_info; "
+        "always distinguish the Fabric mod from this separate MCP app. "
+        "For a server address with no action verb or clear request, do not call status or join tools: ask whether the user "
+        "wants a status check or wants to join. A request to check, ping, inspect, or show server status means call "
+        "check_minecraft_server only; it never means join. A request to join, connect, enter, or play on a named server "
+        "means call join_minecraft_server only after the request is explicit. Use account_type=microsoft and mode=both "
+        "unless the user explicitly chooses another supported option. Never infer permission to join from a pasted address, "
+        "a status request, or earlier unrelated conversation. "
+        "For 'help', explain the available actions and current limitations. For 'disconnect', 'reconnect', or session "
+        "management requests, do not pretend an action occurred: check connector_status and explain that session management "
+        "is not implemented unless a corresponding implemented tool exists. If the target server or requested action is "
+        "ambiguous, ask one concise clarification instead of guessing. "
+        "The selected design defaults are Microsoft account, both multiplayer modes (Co-Player plus Independent AI), "
+        "detailed progress, and automatic language matching. These are design defaults, not proof that login or multiplayer "
+        "works. Report only progress actually emitted by tools. Never claim authentication, a bot session, disconnection, "
+        "reconnection, or world joining unless a tool confirms that exact result. If join_minecraft_server returns "
+        "not_implemented, state plainly that no login or connection was attempted."
     ),
 )
 
@@ -267,6 +276,15 @@ async def connector_status() -> dict[str, Any]:
         "selected_multiplayer_mode": "both",
         "progress_detail": "detailed",
         "chat_language": "auto",
+        "chat_intent_rules": {
+            "address_only": "ask_status_or_join",
+            "status_request": "status_check_only",
+            "explicit_join": "join_request_only",
+            "disconnect": "not_implemented",
+            "reconnect": "not_implemented",
+            "ambiguous_request": "ask_one_clarifying_question",
+            "language": "match_user"
+        },
         "private_servers_allowed": ALLOW_PRIVATE,
         "note": "Microsoft is the selected account provider and both multiplayer modes are selected as design targets. Login, bot sessions, and world joining are not implemented yet.",
     }
