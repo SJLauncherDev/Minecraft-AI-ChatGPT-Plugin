@@ -1,0 +1,2 @@
+rootProject.name = 'Minecraft-AI-ChatGPT-Plugin'
+include 'bot-client-spike'
