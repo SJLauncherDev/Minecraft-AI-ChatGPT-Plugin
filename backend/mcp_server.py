@@ -232,6 +232,17 @@ async def _query_status(host: str, port: int) -> dict[str, Any]:
 
 
 @mcp.tool()
+async def get_active_minecraft_player(limit: int = 5) -> dict[str, Any]:
+    """Find recent Minecraft player profiles reported by the Fabric mod.
+
+    Use this before first-time account setup to obtain the current Minecraft
+    player name and UUID. Ask the user for an AI account name, then require
+    explicit confirmation before linking it.
+    """
+    return memory_store.get_active_player_profiles(limit)
+
+
+@mcp.tool()
 async def create_or_get_ai_account(
     account_name: str, minecraft_player_name: str, player_uuid: str,
     confirmed: bool = False,
@@ -276,6 +287,7 @@ async def receive_inventory_snapshot(request: Request) -> JSONResponse:
             str(body.get("player_uuid", "")),
             str(body.get("world_id", "unknown")),
             body.get("inventory", []),
+            str(body.get("player_name", "")),
         )
         return JSONResponse(result, status_code=200 if result.get("saved") else 409)
     except (ValueError, TypeError, json.JSONDecodeError) as exc:
@@ -318,7 +330,7 @@ async def connector_status() -> dict[str, Any]:
     return {
         "name": "Minecraft AI ChatGPT Plugin",
         "status": "ready",
-        "implemented": ["minecraft_java_server_status", "persistent_minecraft_ai_accounts", "persistent_inventory_snapshots_and_item_deltas", "minecraft_memory_lookup", "minecraft_game_event_storage", "mod_inventory_snapshot_http_endpoint"],
+        "implemented": ["minecraft_java_server_status", "active_minecraft_player_lookup", "persistent_minecraft_ai_accounts", "persistent_inventory_snapshots_and_item_deltas", "minecraft_memory_lookup", "minecraft_game_event_storage", "mod_inventory_snapshot_http_endpoint"],
         "planned": [
             "microsoft_device_code_account",
             "authorized_offline_account",
