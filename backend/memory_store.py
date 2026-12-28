@@ -163,6 +163,19 @@ def register_player_profile(player_name: str, player_uuid: str, world_id: str) -
     return {"registered": True, "player_name": player_name, "player_uuid": normalized_uuid, "world_id": world_id}
 
 
+
+def get_linked_accounts(limit: int = 50) -> dict[str, Any]:
+    """Return linked Minecraft AI accounts without exposing credentials."""
+    initialize()
+    limit = max(1, min(int(limit), 200))
+    with _connect() as db:
+        rows = db.execute(
+            "SELECT account_id, account_name, player_name, player_uuid, created_at "
+            "FROM ai_accounts ORDER BY created_at DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    return {"accounts": [dict(row) for row in rows], "count": len(rows)}
+
 def get_active_player_profiles(limit: int = 5) -> dict[str, Any]:
     initialize()
     limit = max(1, min(int(limit), 20))
