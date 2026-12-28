@@ -36,7 +36,7 @@ mcp = FastMCP(
         "management requests, do not pretend an action occurred: check connector_status and explain that session management "
         "is not implemented unless a corresponding implemented tool exists. If the target server or requested action is "
         "ambiguous, ask one concise clarification instead of guessing. "
-        "For Minecraft memory, never use the ChatGPT Account Display Name. On first use call get_active_minecraft_player to retrieve the active Minecraft player name and UUID, ask the user for an AI account name, require an exact case-insensitive name match and explicit confirmation before calling create_or_get_ai_account, and reuse the same UUID-bound account on later sessions. Restore saved memory with get_minecraft_ai_memory. " 
+        "For Minecraft memory, never use the ChatGPT Account Display Name. On first use call get_active_minecraft_player to retrieve the active Minecraft player name and UUID, ask the user for an AI account name, require an exact case-insensitive name match and explicit confirmation before calling create_or_get_ai_account, and reuse the same UUID-bound account on later sessions. Restore saved memory with get_minecraft_ai_memory, then read preferences with get_minecraft_ai_personality and plans with get_minecraft_goals. Use set_minecraft_ai_personality only when the user requests a preference change. Goal tools store plans and do not authorize autonomous gameplay actions. " 
         "The selected design defaults are Microsoft account, both multiplayer modes (Co-Player plus Independent AI), "
         "detailed progress, and automatic language matching. These are design defaults, not proof that login or multiplayer "
         "works. Report only progress actually emitted by tools. Never claim authentication, a bot session, disconnection, "
@@ -276,6 +276,62 @@ async def record_minecraft_game_event(
         return memory_store.record_game_event(player_uuid, world_id, event_type, details)
     except (ValueError, TypeError) as exc:
         return {"saved": False, "status": "invalid_request", "error": str(exc)}
+
+
+@mcp.tool()
+async def get_minecraft_ai_personality(player_uuid: str) -> dict[str, Any]:
+    """Read the saved personality, language, and response style for a linked player."""
+    try:
+        return memory_store.get_player_personality(player_uuid)
+    except (ValueError, TypeError) as exc:
+        return {"found": False, "status": "invalid_request", "error": str(exc)}
+
+
+@mcp.tool()
+async def set_minecraft_ai_personality(
+    player_uuid: str, personality: str = "friendly_companion",
+    language: str = "auto", response_style: str = "detailed",
+) -> dict[str, Any]:
+    """Save a linked player AI personality and communication preferences."""
+    try:
+        return memory_store.set_player_personality(player_uuid, personality, language, response_style)
+    except (ValueError, TypeError) as exc:
+        return {"saved": False, "status": "invalid_request", "error": str(exc)}
+
+
+@mcp.tool()
+async def create_minecraft_goal(
+    player_uuid: str, world_id: str, title: str,
+    description: str = "", required_items: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Create a persistent world-scoped goal; this records a plan, not gameplay actions."""
+    try:
+        return memory_store.create_goal(player_uuid, world_id, title, description, required_items)
+    except (ValueError, TypeError) as exc:
+        return {"created": False, "status": "invalid_request", "error": str(exc)}
+
+
+@mcp.tool()
+async def get_minecraft_goals(
+    player_uuid: str, world_id: str | None = None, limit: int = 50,
+) -> dict[str, Any]:
+    """List saved goals for a player, optionally scoped to one Minecraft world."""
+    try:
+        return memory_store.get_goals(player_uuid, world_id, limit)
+    except (ValueError, TypeError) as exc:
+        return {"found": False, "status": "invalid_request", "error": str(exc)}
+
+
+@mcp.tool()
+async def update_minecraft_goal(
+    player_uuid: str, goal_id: str, status: str | None = None,
+    progress: int | None = None, description: str | None = None,
+) -> dict[str, Any]:
+    """Update a saved goal. Completing it sets progress to 100 percent."""
+    try:
+        return memory_store.update_goal(player_uuid, goal_id, status, progress, description)
+    except (ValueError, TypeError) as exc:
+        return {"updated": False, "status": "invalid_request", "error": str(exc)}
 
 
 @mcp.custom_route("/memory/snapshot", methods=["POST"])
