@@ -2,20 +2,18 @@ services:
   - type: web
     name: minecraft-ai-chatgpt-plugin
     runtime: python
-    plan: starter
+    plan: free
     buildCommand: pip install -r backend/requirements.txt
     startCommand: python -m backend.mcp_server
     healthCheckPath: /healthz
     autoDeploy: true
-    disk:
-      name: minecraft-ai-memory
-      mountPath: /opt/render/project/src/data
-      sizeGB: 1
     envVars:
       - key: MCP_TRANSPORT
         value: streamable-http
+      # Render Free has an ephemeral filesystem. This path is suitable for
+      # testing only; use a managed external database for durable AI memory.
       - key: MINECRAFT_AI_MEMORY_DB
-        value: /opt/render/project/src/data/minecraft_ai_memory.sqlite3
+        value: /tmp/minecraft_ai_memory.sqlite3
       - key: MINECRAFT_AI_MEMORY_TOKEN
         generateValue: true
       - key: MINECRAFT_ALLOW_PRIVATE_SERVERS
