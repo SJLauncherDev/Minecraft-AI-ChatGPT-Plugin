@@ -12,7 +12,7 @@ import os
 import socket
 from typing import Any, Literal
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import Context, FastMCP
 
 mcp = FastMCP(
     "Minecraft AI ChatGPT Plugin",
@@ -257,18 +257,31 @@ async def connector_status() -> dict[str, Any]:
             "independent_ai_mode",
         ],
         "account_options": ["microsoft", "offline"],
+        "selected_account": "microsoft",
         "multiplayer_modes": ["co_player", "independent_ai"],
+        "selected_multiplayer_mode": "both",
+        "progress_detail": "detailed",
+        "chat_language": "auto",
         "private_servers_allowed": ALLOW_PRIVATE,
-        "note": "Account and mode options are design targets, not working login/session features yet.",
+        "note": "Microsoft is the selected account provider and both multiplayer modes are selected as design targets. Login, bot sessions, and world joining are not implemented yet.",
     }
 
 
 @mcp.tool()
-async def check_minecraft_server(host: str, port: int = 25565) -> dict[str, Any]:
-    """Check a Minecraft Java server. The host may be entered as hostname:port."""
+async def check_minecraft_server(
+    host: str, port: int = 25565, ctx: Context = None
+) -> dict[str, Any]:
+    """Check a Minecraft Java server and report detailed progress notifications."""
     try:
+        if ctx:
+            await ctx.report_progress(progress=1, total=3, message="Validating server address")
         normalized_host, normalized_port = _parse_server_address(host, port)
-        return await _query_status(normalized_host, normalized_port)
+        if ctx:
+            await ctx.report_progress(progress=2, total=3, message="Resolving address and querying Minecraft status")
+        result = await _query_status(normalized_host, normalized_port)
+        if ctx:
+            await ctx.report_progress(progress=3, total=3, message="Server status received")
+        return result
     except PermissionError as exc:
         return {"online": False, "host": host, "port": port, "error": str(exc)}
     except (
@@ -292,13 +305,17 @@ async def join_minecraft_server(
     host: str,
     port: int = 25565,
     account_type: Literal["microsoft", "offline"] = "microsoft",
-    mode: Literal["co_player", "independent_ai"] = "co_player",
+    mode: Literal["both", "co_player", "independent_ai"] = "both",
+    ctx: Context = None,
 ) -> dict[str, Any]:
-    """Request a real AI-player join using Microsoft or authorized Offline identity.
+    """Request a real AI-player join and report detailed progress honestly.
 
     This release does not yet include the authenticated bot session runtime.
-    It validates the server address but never claims a join or accepts credentials.
+    It validates the request and reports the missing runtime without pretending
+    that authentication, connection, or world joining has started.
     """
+    if ctx:
+        await ctx.report_progress(progress=1, total=2, message="Validating multiplayer join request")
     try:
         normalized_host, normalized_port = _parse_server_address(host, port)
     except ValueError as exc:
@@ -308,6 +325,8 @@ async def join_minecraft_server(
             "status": "invalid_request",
             "error": str(exc),
         }
+    if ctx:
+        await ctx.report_progress(progress=2, total=2, message="Join runtime unavailable; no login or server connection was attempted")
     return {
         "accepted": False,
         "joined": False,
