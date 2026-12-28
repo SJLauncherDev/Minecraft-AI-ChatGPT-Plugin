@@ -41,6 +41,7 @@ mcp = FastMCP(
         "management requests, do not pretend an action occurred: check connector_status and explain that session management "
         "is not implemented unless a corresponding implemented tool exists. If the target server or requested action is "
         "ambiguous, ask one concise clarification instead of guessing. "
+        "When the user asks to open or manage Minecraft AI Plugin settings, invoke the open_minecraft_ai_settings tool; when they ask to link a player account, invoke open_connected_accounts. " 
         "For Minecraft memory, never use the ChatGPT Account Display Name. On first use call get_active_minecraft_player to retrieve the active Minecraft player name and UUID, ask the user for an AI account name, require an exact case-insensitive name match and explicit confirmation before calling create_or_get_ai_account, and reuse the same UUID-bound account on later sessions. Restore saved memory with get_minecraft_ai_memory, then read preferences with get_minecraft_ai_personality and plans with get_minecraft_goals. Use set_minecraft_ai_personality only when the user requests a preference change. Goal tools store plans and do not authorize autonomous gameplay actions. " 
         "The selected design defaults are Microsoft account, both multiplayer modes (Co-Player plus Independent AI), "
         "detailed progress, and automatic language matching. These are design defaults, not proof that login or multiplayer "
@@ -391,7 +392,7 @@ async def connector_status() -> dict[str, Any]:
     return {
         "name": "Minecraft AI ChatGPT Plugin",
         "status": "ready",
-        "implemented": ["minecraft_java_server_status", "active_minecraft_player_lookup", "persistent_minecraft_ai_accounts", "persistent_inventory_snapshots_and_item_deltas", "minecraft_memory_lookup", "minecraft_game_event_storage", "mod_inventory_snapshot_http_endpoint"],
+        "implemented": ["minecraft_java_server_status", "active_minecraft_player_lookup", "persistent_minecraft_ai_accounts", "persistent_inventory_snapshots_and_item_deltas", "minecraft_memory_lookup", "minecraft_game_event_storage", "mod_inventory_snapshot_http_endpoint", "minecraft_ai_settings_mcp_app"],
         "planned": [
             "microsoft_device_code_account",
             "authorized_offline_account",
