@@ -14,7 +14,16 @@ from typing import Any, Literal
 
 from mcp.server.fastmcp import FastMCP
 
-mcp = FastMCP("Minecraft AI ChatGPT Plugin")
+mcp = FastMCP(
+    "Minecraft AI ChatGPT Plugin",
+    instructions=(
+        "You provide Minecraft Java server utilities and information about the Minecraft AI Connector ecosystem. "
+        "If the user asks what Minecraft AI Connector is, how it works with ChatGPT, or asks for its setup/repository, "
+        "use minecraft_ai_connector_info. Explain that the Fabric mod and this MCP app are separate projects. "
+        "Do not claim the MCP app is connected unless the client confirms it, and do not claim bot login or world join "
+        "is implemented unless connector_status reports that capability as implemented."
+    ),
+)
 
 CONNECT_TIMEOUT = max(1.0, min(float(os.getenv("MINECRAFT_CONNECT_TIMEOUT", "5")), 15.0))
 ALLOW_PRIVATE = os.getenv("MINECRAFT_ALLOW_PRIVATE_SERVERS", "false").lower() == "true"
