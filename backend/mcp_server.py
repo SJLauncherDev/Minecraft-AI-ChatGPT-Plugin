@@ -13,6 +13,10 @@ import socket
 from typing import Any, Literal
 
 from mcp.server.fastmcp import Context, FastMCP
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+
+from . import memory_store
 
 mcp = FastMCP(
     "Minecraft AI ChatGPT Plugin",
@@ -31,6 +35,7 @@ mcp = FastMCP(
         "management requests, do not pretend an action occurred: check connector_status and explain that session management "
         "is not implemented unless a corresponding implemented tool exists. If the target server or requested action is "
         "ambiguous, ask one concise clarification instead of guessing. "
+        "For Minecraft memory, never use the ChatGPT Account Display Name. On first use ask for an AI account name; it must match the active Minecraft player name and the player must confirm UUID linking. Reuse the same UUID-bound account on later sessions. Restore saved memory with get_minecraft_ai_memory. " 
         "The selected design defaults are Microsoft account, both multiplayer modes (Co-Player plus Independent AI), "
         "detailed progress, and automatic language matching. These are design defaults, not proof that login or multiplayer "
         "works. Report only progress actually emitted by tools. Never claim authentication, a bot session, disconnection, "
@@ -226,6 +231,57 @@ async def _query_status(host: str, port: int) -> dict[str, Any]:
 
 
 @mcp.tool()
+async def create_or_get_ai_account(
+    account_name: str, minecraft_player_name: str, player_uuid: str,
+    confirmed: bool = False,
+) -> dict[str, Any]:
+    """Create or reuse the persistent Minecraft AI account.
+
+    Ask for the account name on first use. It must match the active Minecraft
+    player name. Ask the player to confirm linking before setting confirmed=true.
+    The Minecraft UUID, never the ChatGPT display name, is the stable identity.
+    """
+    return memory_store.create_or_get_account(
+        account_name, minecraft_player_name, player_uuid, confirmed
+    )
+
+
+@mcp.tool()
+async def get_minecraft_ai_memory(player_uuid: str, limit: int = 50) -> dict[str, Any]:
+    """Restore a player's saved account, latest inventories, and item/game history."""
+    try:
+        return memory_store.get_memory(player_uuid, limit)
+    except (ValueError, TypeError) as exc:
+        return {"found": False, "status": "invalid_request", "error": str(exc)}
+
+
+@mcp.tool()
+async def record_minecraft_game_event(
+    player_uuid: str, world_id: str, event_type: str, details: dict[str, Any]
+) -> dict[str, Any]:
+    """Persist a Minecraft event such as crafting, chest changes, deaths, or milestones."""
+    try:
+        return memory_store.record_game_event(player_uuid, world_id, event_type, details)
+    except (ValueError, TypeError) as exc:
+        return {"saved": False, "status": "invalid_request", "error": str(exc)}
+
+
+@mcp.custom_route("/memory/snapshot", methods=["POST"])
+async def receive_inventory_snapshot(request: Request) -> JSONResponse:
+    """Receive current inventory snapshots from the separate Fabric mod."""
+    try:
+        body = await request.json()
+        result = memory_store.record_inventory_snapshot(
+            str(body.get("player_uuid", "")),
+            str(body.get("world_id", "unknown")),
+            body.get("inventory", []),
+        )
+        return JSONResponse(result, status_code=200 if result.get("saved") else 409)
+    except (ValueError, TypeError, json.JSONDecodeError) as exc:
+        return JSONResponse({"saved": False, "status": "invalid_request", "error": str(exc)}, status_code=400)
+
+
+@mcp.tool()
 async def minecraft_ai_connector_info() -> dict[str, Any]:
     """Explain Minecraft AI Connector and its relationship with this ChatGPT MCP app.
 
@@ -261,7 +317,7 @@ async def connector_status() -> dict[str, Any]:
     return {
         "name": "Minecraft AI ChatGPT Plugin",
         "status": "ready",
-        "implemented": ["minecraft_java_server_status"],
+        "implemented": ["minecraft_java_server_status", "persistent_minecraft_ai_accounts", "persistent_inventory_snapshots_and_item_deltas", "minecraft_memory_lookup", "minecraft_game_event_storage", "mod_inventory_snapshot_http_endpoint"],
         "planned": [
             "microsoft_device_code_account",
             "authorized_offline_account",
@@ -286,7 +342,7 @@ async def connector_status() -> dict[str, Any]:
             "language": "match_user"
         },
         "private_servers_allowed": ALLOW_PRIVATE,
-        "note": "Microsoft is the selected account provider and both multiplayer modes are selected as design targets. Login, bot sessions, and world joining are not implemented yet.",
+        "memory": {"storage": "SQLite persistent database", "identity": "Minecraft Player UUID", "chatgpt_display_name_used": False, "inventory_snapshots": True, "item_delta_history": True, "automatic_chest_capture": False},\n        "note": "Persistent account and inventory memory APIs are implemented. Automatic chest/crafting capture requires additional mod event hooks. Microsoft login, bot sessions, and world joining are not implemented yet.",
     }
 
 
