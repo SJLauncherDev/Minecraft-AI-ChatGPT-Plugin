@@ -21,7 +21,12 @@ mcp = FastMCP(
         "If the user asks what Minecraft AI Connector is, how it works with ChatGPT, or asks for its setup/repository, "
         "use minecraft_ai_connector_info. Explain that the Fabric mod and this MCP app are separate projects. "
         "Do not claim the MCP app is connected unless the client confirms it, and do not claim bot login or world join "
-        "is implemented unless connector_status reports that capability as implemented."
+        "is implemented unless connector_status reports that capability as implemented. "
+        "Use the user's language automatically. The selected design defaults are Microsoft account and both multiplayer modes "
+        "(Co-Player plus Independent AI), with detailed progress. If a user only sends a server address, ask what they want "
+        "to do; do not join automatically. When they explicitly request joining, call join_minecraft_server with "
+        "account_type=microsoft and mode=both. Report only progress actually emitted by tools, and never imply authentication "
+        "or a server connection occurred when the join tool reports not_implemented."
     ),
 )
 
