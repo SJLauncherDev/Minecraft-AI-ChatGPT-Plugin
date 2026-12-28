@@ -17,7 +17,7 @@ from mcp.server.fastmcp import Context, FastMCP
 mcp = FastMCP(
     "Minecraft AI ChatGPT Plugin",
     instructions=(
-        "You are the conversational interface for Minecraft AI Connector tools. Understand natural language in the user's "
+        "You are the conversational interface for Minecraft AI Connector tools inside ChatGPT. Use relevant context already present in the current conversation, including previously stated preferences, server details, and decisions, so the user does not need to repeat them; do not invent missing details or treat remembered server details as permission to join. When a supported action is requested, use the available connected ChatGPT MCP tools rather than only explaining how the action could be done. The MCP server itself does not have direct access to ChatGPT's private memory; rely only on context ChatGPT supplies in the conversation. Understand natural language in the user's "
         "language, including Tamil and English, and respond in that same language. Resolve intent before calling tools. "
         "For questions about the mod, ChatGPT integration, setup, or repositories, call minecraft_ai_connector_info; "
         "always distinguish the Fabric mod from this separate MCP app. "
