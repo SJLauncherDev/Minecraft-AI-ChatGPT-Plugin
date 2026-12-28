@@ -13,7 +13,10 @@ import os
 import socket
 from typing import Any, Literal
 
-from mcp.server.fastmcp import Context, FastMCP
+from mcp.server import MCPServer as FastMCP
+from mcp.server.mcpserver.context import Context
+
+from .connected_accounts_app import apps as connected_accounts_apps
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
@@ -21,6 +24,7 @@ from . import memory_store
 
 mcp = FastMCP(
     "Minecraft AI ChatGPT Plugin",
+    extensions=[connected_accounts_apps],
     instructions=(
         "You are the conversational interface for Minecraft AI Connector tools inside ChatGPT. Use relevant context already present in the current conversation, including previously stated preferences, server details, and decisions, so the user does not need to repeat them; do not invent missing details or treat remembered server details as permission to join. When a supported action is requested, use the available connected ChatGPT MCP tools rather than only explaining how the action could be done. The MCP server itself does not have direct access to ChatGPT's private memory; rely only on context ChatGPT supplies in the conversation. Understand natural language in the user's "
         "language, including Tamil and English, and respond in that same language. Resolve intent before calling tools. "
