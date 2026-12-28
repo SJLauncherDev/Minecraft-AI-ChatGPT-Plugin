@@ -59,5 +59,50 @@ class PersistentMemoryTests(unittest.TestCase):
         self.assertEqual(result["status"], "account_not_linked")
 
 
+    def test_personality_preferences_persist_for_linked_player(self):
+        memory_store.create_or_get_account("Alex", "Alex", self.player_uuid, True)
+        saved = memory_store.set_player_personality(
+            self.player_uuid, "strategist", "ta", "concise"
+        )
+        self.assertTrue(saved["saved"])
+        restored = memory_store.get_player_personality(self.player_uuid)
+        self.assertEqual(restored["personality"], "strategist")
+        self.assertEqual(restored["language"], "ta")
+        self.assertEqual(restored["response_style"], "concise")
+
+    def test_goals_are_persistent_and_world_scoped(self):
+        memory_store.create_or_get_account("Alex", "Alex", self.player_uuid, True)
+        created = memory_store.create_goal(
+            self.player_uuid, "world-a", "Build a house", "Gather materials",
+            [{"item_id": "minecraft:oak_planks", "count": 64}],
+        )
+        self.assertTrue(created["created"])
+        updated = memory_store.update_goal(
+            self.player_uuid, created["goal_id"], status="active", progress=35
+        )
+        self.assertTrue(updated["updated"])
+        world_goals = memory_store.get_goals(self.player_uuid, "world-a")
+        other_world_goals = memory_store.get_goals(self.player_uuid, "world-b")
+        self.assertEqual(world_goals["count"], 1)
+        self.assertEqual(world_goals["goals"][0]["progress"], 35)
+        self.assertEqual(other_world_goals["count"], 0)
+
+    def test_completed_goal_sets_progress_to_100(self):
+        memory_store.create_or_get_account("Alex", "Alex", self.player_uuid, True)
+        created = memory_store.create_goal(self.player_uuid, "world-a", "Finish base")
+        result = memory_store.update_goal(
+            self.player_uuid, created["goal_id"], status="completed"
+        )
+        self.assertEqual(result["progress"], 100)
+
+    def test_goal_progress_and_personality_values_are_validated(self):
+        memory_store.create_or_get_account("Alex", "Alex", self.player_uuid, True)
+        with self.assertRaises(ValueError):
+            memory_store.set_player_personality(self.player_uuid, "unknown")
+        created = memory_store.create_goal(self.player_uuid, "world-a", "Test")
+        with self.assertRaises(ValueError):
+            memory_store.update_goal(self.player_uuid, created["goal_id"], progress=101)
+
+
 if __name__ == "__main__":
     unittest.main()
