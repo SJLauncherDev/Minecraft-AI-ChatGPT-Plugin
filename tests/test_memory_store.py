@@ -47,6 +47,13 @@ class PersistentMemoryTests(unittest.TestCase):
         self.assertIn(("minecraft:diamond", -2, "used_or_removed"), deltas)
         self.assertIn(("minecraft:iron_ingot", 2, "collected"), deltas)
 
+    def test_mod_profile_is_discoverable_before_account_creation(self):
+        memory_store.register_player_profile("Steve", self.player_uuid, "minecraft:overworld")
+        active = memory_store.get_active_player_profiles()
+        self.assertEqual(active["count"], 1)
+        self.assertEqual(active["profiles"][0]["player_name"], "Steve")
+        self.assertEqual(active["profiles"][0]["player_uuid"], self.player_uuid)
+
     def test_snapshot_rejected_until_account_is_linked(self):
         result = memory_store.record_inventory_snapshot(self.player_uuid, "world", [])
         self.assertEqual(result["status"], "account_not_linked")
