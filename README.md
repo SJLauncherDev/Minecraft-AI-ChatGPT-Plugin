@@ -6,6 +6,14 @@ A standalone MCP server that connects ChatGPT to Minecraft Java multiplayer util
 
 When this MCP app is connected and a user asks ChatGPT about **Minecraft AI Connector**, the app provides a dedicated `minecraft_ai_connector_info` tool. Its tool description and response explain that the Fabric mod and this MCP plugin are separate projects, how they complement each other, and where to find each README. ChatGPT decides when to call connected tools; this repository cannot force responses in chats where the app is not connected or available.
 
+## Persistent Minecraft AI account and memory
+
+The MCP server now includes a SQLite-backed memory store. On first use, ChatGPT should ask for an AI account name, compare it with the active Minecraft player name, and ask for explicit confirmation before linking the Minecraft UUID. The ChatGPT Account Display Name is never used. Later sessions reuse the UUID-bound account.
+
+Implemented MCP tools: `create_or_get_ai_account`, `get_minecraft_ai_memory`, and `record_minecraft_game_event`. The Fabric mod can send inventory snapshots to `/memory/snapshot`; the server records current inventory per world and item-count deltas as collected or used/removed history. The mod sends a snapshot when its inventory changes. Chest contents and crafting-specific events are not automatically captured yet; they require additional container/crafting event hooks.
+
+For Mod-to-Plugin sync, run the MCP server with `MCP_TRANSPORT=streamable-http`, set a long random `MINECRAFT_AI_MEMORY_TOKEN` on the server, and pass the same token to the Minecraft client as `-Dminecraftaiconnector.memoryToken=...`. Set `-Dminecraftaiconnector.memoryUrl=https://YOUR_HOST/memory/snapshot` (or your trusted LAN URL). Keep the endpoint behind HTTPS or a trusted private network. The token is not stored in the mod JAR. The default SQLite file is `data/minecraft_ai_memory.sqlite3`; back it up with the server stopped or using a consistent SQLite backup method.
+
 ## Current scope
 
 - MCP server using the official Python MCP SDK.
@@ -49,7 +57,7 @@ Do not paste Microsoft passwords, access tokens, refresh tokens, or session secr
 | `connector_status` | Reports plugin readiness and implemented capabilities. |
 | `minecraft_ai_connector_info` | Explains the separate Fabric mod, how it relates to this ChatGPT MCP app, and links to both projects. |
 | `check_minecraft_server` | Queries a Java server's status and player sample. |
-| `join_minecraft_server` | Reports bot-join capability status; currently not implemented. |
+| `join_minecraft_server` | Reports bot-join capability status; currently not implemented. |\n| `create_or_get_ai_account` | Creates/reuses an account after matching the Minecraft name and confirming UUID linking. |\n| `get_minecraft_ai_memory` | Restores saved inventory and game history for a Minecraft UUID. |\n| `record_minecraft_game_event` | Stores user-approved game event records. |
 
 ## Multiplayer design documents
 
@@ -64,4 +72,4 @@ The Java bot-client module currently performs a status-only compatibility probe.
 - [Mod README and setup](https://github.com/SJLauncherDev/Minecraft-ai-connector#readme)
 - This repository — standalone ChatGPT MCP integration and future headless multiplayer bot service.
 
-These are two independent projects/repositories. They may communicate through a documented API later, but neither is required to build the other.
+These are two independent projects/repositories. They communicate through the authenticated memory snapshot endpoint when both are configured; neither is required to build the other.
