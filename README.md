@@ -14,9 +14,15 @@ Implemented MCP tools: `get_active_minecraft_player`, `create_or_get_ai_account`
 
 For Mod-to-Plugin sync, run the MCP server with `MCP_TRANSPORT=streamable-http`, set a long random `MINECRAFT_AI_MEMORY_TOKEN` on the server, and pass the same token to the Minecraft client as `-Dminecraftaiconnector.memoryToken=...`. Set `-Dminecraftaiconnector.memoryUrl=https://YOUR_HOST/memory/snapshot` (or your trusted LAN URL). Keep the endpoint behind HTTPS or a trusted private network. The token is not stored in the mod JAR. The default SQLite file is `data/minecraft_ai_memory.sqlite3`; back it up with the server stopped or using a consistent SQLite backup method.
 
+## Connected Accounts settings UI
+
+The plugin exposes an interactive MCP App at `ui://minecraft-ai-connector/connected-accounts.html` through the `open_connected_accounts` tool. It lists UUID-linked Minecraft AI accounts and recent Fabric-reported player profiles. A user must select a profile, enter the exact Minecraft player name as the AI Account name, and tick an explicit ownership/authorization confirmation before linking. The backend independently validates the name match, UUID, and confirmation; the UI is not the security boundary. The UI does not request Microsoft credentials and does not offer account deletion/unlinking, so stored memory is not accidentally erased.
+
+The app uses the official MCP Apps extension in MCP Python SDK 2.x and the `@modelcontextprotocol/ext-apps` browser SDK. Hosts that do not support MCP Apps can still use the ordinary account tools.
+
 ## Current scope
 
-- MCP server using the official Python MCP SDK.
+- MCP server using the official Python MCP SDK 2.x, including the MCP Apps extension.
 - Minecraft Java server status checks (host + port).
 - A clearly separated multiplayer bot-session interface.
 - Safe defaults: no credentials in chat, no automatic authentication fallback, and private/LAN targets are disabled unless explicitly enabled by the operator.
