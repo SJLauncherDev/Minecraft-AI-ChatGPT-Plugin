@@ -176,6 +176,8 @@ def record_inventory_snapshot(player_uuid: str, world_id: str, items: Any, playe
     except (ValueError, AttributeError):
         raise ValueError("invalid player UUID")
     world_id = (world_id or "unknown").strip()[:256] or "unknown"
+    if player_name.strip():
+        register_player_profile(player_name, normalized_uuid, world_id)
     current = _normalize_inventory(items)
     now = _now()
     with _connect() as db:
