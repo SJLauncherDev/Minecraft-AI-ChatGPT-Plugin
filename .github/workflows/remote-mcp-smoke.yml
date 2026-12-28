@@ -1,6 +1,8 @@
 name: Remote MCP smoke test
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       mcp_url:
@@ -26,4 +28,6 @@ jobs:
       - name: Install MCP SDK
         run: pip install -r backend/requirements.txt
       - name: Initialize remote MCP and list tools
-        run: python scripts/test_remote_mcp.py --url "${{ inputs.mcp_url }}"
+        env:
+          MCP_URL: ${{ inputs.mcp_url }}
+        run: python scripts/test_remote_mcp.py --url "${MCP_URL:-https://minecraft-ai-chatgpt-plugin.onrender.com/mcp}"
