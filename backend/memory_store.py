@@ -38,6 +38,12 @@ def initialize() -> None:
             player_uuid TEXT NOT NULL UNIQUE,
             created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS player_profiles (
+            player_uuid TEXT PRIMARY KEY,
+            player_name TEXT NOT NULL,
+            world_id TEXT NOT NULL,
+            last_seen TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS inventory_snapshots (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             player_uuid TEXT NOT NULL,
@@ -120,6 +126,33 @@ def create_or_get_account(account_name: str, player_name: str, player_uuid: str,
         }
 
 
+def register_player_profile(player_name: str, player_uuid: str, world_id: str) -> dict[str, Any]:
+    initialize()
+    player_name = (player_name or "").strip()[:32]
+    if not player_name:
+        raise ValueError("Minecraft player name is required")
+    normalized_uuid = str(uuid.UUID(player_uuid))
+    world_id = (world_id or "unknown").strip()[:256] or "unknown"
+    with _connect() as db:
+        db.execute(
+            "INSERT INTO player_profiles(player_uuid,player_name,world_id,last_seen) VALUES(?,?,?,?) "
+            "ON CONFLICT(player_uuid) DO UPDATE SET player_name=excluded.player_name,world_id=excluded.world_id,last_seen=excluded.last_seen",
+            (normalized_uuid, player_name, world_id, _now()),
+        )
+    return {"registered": True, "player_name": player_name, "player_uuid": normalized_uuid, "world_id": world_id}
+
+
+def get_active_player_profiles(limit: int = 5) -> dict[str, Any]:
+    initialize()
+    limit = max(1, min(int(limit), 20))
+    with _connect() as db:
+        rows = db.execute(
+            "SELECT player_name,player_uuid,world_id,last_seen FROM player_profiles ORDER BY last_seen DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    return {"profiles": [dict(row) for row in rows], "count": len(rows)}
+
+
 def _normalize_inventory(items: Any) -> dict[str, int]:
     if not isinstance(items, list) or len(items) > 512:
         raise ValueError("inventory must be a list containing at most 512 item stacks")
@@ -136,7 +169,7 @@ def _normalize_inventory(items: Any) -> dict[str, int]:
     return result
 
 
-def record_inventory_snapshot(player_uuid: str, world_id: str, items: Any) -> dict[str, Any]:
+def record_inventory_snapshot(player_uuid: str, world_id: str, items: Any, player_name: str = "") -> dict[str, Any]:
     initialize()
     try:
         normalized_uuid = str(uuid.UUID(player_uuid))
