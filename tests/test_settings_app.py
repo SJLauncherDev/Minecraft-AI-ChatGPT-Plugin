@@ -10,19 +10,21 @@ class MinecraftAISettingsAppTests(unittest.TestCase):
 
     def test_settings_sections_are_present(self):
         for section in ("overview", "accounts", "memory", "personality", "goals", "permissions", "privacy"):
-            self.assertIn('panel-' + section, HTML)
+            self.assertIn("panel-" + section, HTML)
 
-    def test_existing_backend_tools_are_wired(self):
+    def test_app_scoped_backend_tools_are_registered(self):
+        names = {binding.fn.__name__ for binding in apps.tools()}
         for name in (
-            "connected_accounts_list",
-            "get_minecraft_ai_memory",
-            "get_minecraft_ai_personality",
-            "set_minecraft_ai_personality",
-            "get_minecraft_goals",
-            "create_minecraft_goal",
-            "update_minecraft_goal",
+            "open_minecraft_ai_settings",
+            "settings_list_accounts",
+            "settings_get_memory",
+            "settings_get_personality",
+            "settings_set_personality",
+            "settings_get_goals",
+            "settings_create_goal",
+            "settings_update_goal",
         ):
-            self.assertIn("call('" + name + "'", HTML)
+            self.assertIn(name, names)
 
     def test_unimplemented_capabilities_are_not_presented_as_active(self):
         self.assertIn("OAuth/device-code account linking is not implemented", HTML)
