@@ -129,14 +129,14 @@ def create_or_get_account(account_name: str, player_name: str, player_uuid: str,
             "message": "Ask the player to confirm linking this Minecraft profile before creating the persistent AI account.",
         }
     with _connect() as db:
-        existing = db.execute(
+        existing = _execute(db, 
             "SELECT * FROM ai_accounts WHERE player_uuid = ?", (normalized_uuid,)
         ).fetchone()
         if existing:
             return {"created": False, "status": "existing", "account": dict(existing)}
         account_id = str(uuid.uuid4())
         created_at = _now()
-        db.execute(
+        _execute(db, 
             "INSERT INTO ai_accounts(account_id, account_name, player_name, player_uuid, created_at) VALUES(?,?,?,?,?)",
             (account_id, account_name, player_name, normalized_uuid, created_at),
         )
@@ -161,7 +161,7 @@ def register_player_profile(player_name: str, player_uuid: str, world_id: str) -
     normalized_uuid = str(uuid.UUID(player_uuid))
     world_id = (world_id or "unknown").strip()[:256] or "unknown"
     with _connect() as db:
-        db.execute(
+        _execute(db, 
             "INSERT INTO player_profiles(player_uuid,player_name,world_id,last_seen) VALUES(?,?,?,?) "
             "ON CONFLICT(player_uuid) DO UPDATE SET player_name=excluded.player_name,world_id=excluded.world_id,last_seen=excluded.last_seen",
             (normalized_uuid, player_name, world_id, _now()),
@@ -175,7 +175,7 @@ def get_linked_accounts(limit: int = 50) -> dict[str, Any]:
     initialize()
     limit = max(1, min(int(limit), 200))
     with _connect() as db:
-        rows = db.execute(
+        rows = _execute(db, 
             "SELECT account_id, account_name, player_name, player_uuid, created_at "
             "FROM ai_accounts ORDER BY created_at DESC LIMIT ?",
             (limit,),
@@ -186,7 +186,7 @@ def get_active_player_profiles(limit: int = 5) -> dict[str, Any]:
     initialize()
     limit = max(1, min(int(limit), 20))
     with _connect() as db:
-        rows = db.execute(
+        rows = _execute(db, 
             "SELECT player_name,player_uuid,world_id,last_seen FROM player_profiles ORDER BY last_seen DESC LIMIT ?",
             (limit,),
         ).fetchall()
@@ -221,12 +221,12 @@ def record_inventory_snapshot(player_uuid: str, world_id: str, items: Any, playe
     current = _normalize_inventory(items)
     now = _now()
     with _connect() as db:
-        account = db.execute(
+        account = _execute(db, 
             "SELECT account_id FROM ai_accounts WHERE player_uuid = ?", (normalized_uuid,)
         ).fetchone()
         if not account:
             return {"saved": False, "status": "account_not_linked"}
-        previous_row = db.execute(
+        previous_row = _execute(db, 
             "SELECT inventory_json FROM inventory_snapshots WHERE player_uuid=? AND world_id=? ORDER BY id DESC LIMIT 1",
             (normalized_uuid, world_id),
         ).fetchone()
@@ -234,12 +234,12 @@ def record_inventory_snapshot(player_uuid: str, world_id: str, items: Any, playe
         for item_id in sorted(set(previous) | set(current)):
             delta = int(current.get(item_id, 0)) - int(previous.get(item_id, 0))
             if delta:
-                db.execute(
+                _execute(db, 
                     "INSERT INTO inventory_events(player_uuid,world_id,item_id,delta,event_type,recorded_at) VALUES(?,?,?,?,?,?)",
                     (normalized_uuid, world_id, item_id, delta,
                      "collected" if delta > 0 else "used_or_removed", now),
                 )
-        db.execute(
+        _execute(db, 
             "INSERT INTO inventory_snapshots(player_uuid,world_id,captured_at,inventory_json) VALUES(?,?,?,?)",
             (normalized_uuid, world_id, now, json.dumps(current, sort_keys=True)),
         )
@@ -254,9 +254,9 @@ def record_game_event(player_uuid: str, world_id: str, event_type: str,
         raise ValueError("details must be an object")
     encoded = json.dumps(details, ensure_ascii=False)[:12000]
     with _connect() as db:
-        if not db.execute("SELECT 1 FROM ai_accounts WHERE player_uuid=?", (normalized_uuid,)).fetchone():
+        if not _execute(db, "SELECT 1 FROM ai_accounts WHERE player_uuid=?", (normalized_uuid,)).fetchone():
             return {"saved": False, "status": "account_not_linked"}
-        db.execute(
+        _execute(db, 
             "INSERT INTO game_events(player_uuid,world_id,event_type,details_json,recorded_at) VALUES(?,?,?,?,?)",
             (normalized_uuid, (world_id or "unknown")[:256], event_type[:64], encoded, _now()),
         )
@@ -268,21 +268,21 @@ def get_memory(player_uuid: str, limit: int = 50) -> dict[str, Any]:
     normalized_uuid = str(uuid.UUID(player_uuid))
     limit = max(1, min(int(limit), 200))
     with _connect() as db:
-        account = db.execute(
+        account = _execute(db, 
             "SELECT account_id,account_name,player_name,player_uuid,created_at FROM ai_accounts WHERE player_uuid=?",
             (normalized_uuid,),
         ).fetchone()
         if not account:
             return {"found": False, "status": "account_not_linked"}
-        snapshots = db.execute(
+        snapshots = _execute(db, 
             "SELECT world_id,captured_at,inventory_json FROM inventory_snapshots WHERE player_uuid=? ORDER BY id DESC LIMIT ?",
             (normalized_uuid, limit),
         ).fetchall()
-        events = db.execute(
+        events = _execute(db, 
             "SELECT world_id,item_id,delta,event_type,recorded_at FROM inventory_events WHERE player_uuid=? ORDER BY id DESC LIMIT ?",
             (normalized_uuid, limit),
         ).fetchall()
-        game_events = db.execute(
+        game_events = _execute(db, 
             "SELECT world_id,event_type,details_json,recorded_at FROM game_events WHERE player_uuid=? ORDER BY id DESC LIMIT ?",
             (normalized_uuid, limit),
         ).fetchall()
@@ -320,9 +320,9 @@ def set_player_personality(player_uuid: str, personality: str = "friendly_compan
         raise ValueError("response_style must be concise or detailed")
     now = _now()
     with _connect() as db:
-        if not db.execute("SELECT 1 FROM ai_accounts WHERE player_uuid=?", (normalized_uuid,)).fetchone():
+        if not _execute(db, "SELECT 1 FROM ai_accounts WHERE player_uuid=?", (normalized_uuid,)).fetchone():
             return {"saved": False, "status": "account_not_linked"}
-        db.execute(
+        _execute(db, 
             "INSERT INTO player_preferences(player_uuid,personality,language,response_style,updated_at) "
             "VALUES(?,?,?,?,?) ON CONFLICT(player_uuid) DO UPDATE SET "
             "personality=excluded.personality,language=excluded.language,"
@@ -337,9 +337,9 @@ def get_player_personality(player_uuid: str) -> dict[str, Any]:
     initialize()
     normalized_uuid = str(uuid.UUID(player_uuid))
     with _connect() as db:
-        if not db.execute("SELECT 1 FROM ai_accounts WHERE player_uuid=?", (normalized_uuid,)).fetchone():
+        if not _execute(db, "SELECT 1 FROM ai_accounts WHERE player_uuid=?", (normalized_uuid,)).fetchone():
             return {"found": False, "status": "account_not_linked"}
-        row = db.execute(
+        row = _execute(db, 
             "SELECT personality,language,response_style,updated_at FROM player_preferences WHERE player_uuid=?",
             (normalized_uuid,),
         ).fetchone()
@@ -366,9 +366,9 @@ def create_goal(player_uuid: str, world_id: str, title: str, description: str = 
     goal_id = str(uuid.uuid4())
     now = _now()
     with _connect() as db:
-        if not db.execute("SELECT 1 FROM ai_accounts WHERE player_uuid=?", (normalized_uuid,)).fetchone():
+        if not _execute(db, "SELECT 1 FROM ai_accounts WHERE player_uuid=?", (normalized_uuid,)).fetchone():
             return {"created": False, "status": "account_not_linked"}
-        db.execute(
+        _execute(db, 
             "INSERT INTO goals(goal_id,player_uuid,world_id,title,description,status,progress,"
             "required_items_json,created_at,updated_at) VALUES(?,?,?,?,?,'pending',0,?,?,?)",
             (goal_id, normalized_uuid, world_id, title, description, encoded_items, now, now),
@@ -395,7 +395,7 @@ def update_goal(player_uuid: str, goal_id: str, status: str | None = None,
         description = description.strip()[:2000]
     now = _now()
     with _connect() as db:
-        row = db.execute(
+        row = _execute(db, 
             "SELECT * FROM goals WHERE goal_id=? AND player_uuid=?",
             (normalized_goal_id, normalized_uuid),
         ).fetchone()
@@ -406,7 +406,7 @@ def update_goal(player_uuid: str, goal_id: str, status: str | None = None,
             progress if progress is not None else row["progress"]
         )
         next_description = description if description is not None else row["description"]
-        db.execute(
+        _execute(db, 
             "UPDATE goals SET status=?,progress=?,description=?,updated_at=? WHERE goal_id=? AND player_uuid=?",
             (next_status, next_progress, next_description, now, normalized_goal_id, normalized_uuid),
         )
@@ -419,15 +419,15 @@ def get_goals(player_uuid: str, world_id: str | None = None, limit: int = 50) ->
     normalized_uuid = str(uuid.UUID(player_uuid))
     limit = max(1, min(int(limit), 200))
     with _connect() as db:
-        if not db.execute("SELECT 1 FROM ai_accounts WHERE player_uuid=?", (normalized_uuid,)).fetchone():
+        if not _execute(db, "SELECT 1 FROM ai_accounts WHERE player_uuid=?", (normalized_uuid,)).fetchone():
             return {"found": False, "status": "account_not_linked", "goals": []}
         if world_id:
-            rows = db.execute(
+            rows = _execute(db, 
                 "SELECT * FROM goals WHERE player_uuid=? AND world_id=? ORDER BY updated_at DESC LIMIT ?",
                 (normalized_uuid, world_id[:256], limit),
             ).fetchall()
         else:
-            rows = db.execute(
+            rows = _execute(db, 
                 "SELECT * FROM goals WHERE player_uuid=? ORDER BY updated_at DESC LIMIT ?",
                 (normalized_uuid, limit),
             ).fetchall()
