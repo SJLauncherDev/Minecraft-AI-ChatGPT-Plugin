@@ -8,11 +8,11 @@ When this MCP app is connected and a user asks ChatGPT about **Minecraft AI Conn
 
 ## Persistent Minecraft AI account and memory
 
-The MCP server now includes a SQLite-backed memory store. On first use, ChatGPT should ask for an AI account name, compare it with the active Minecraft player name, and ask for explicit confirmation before linking the Minecraft UUID. The ChatGPT Account Display Name is never used. Later sessions reuse the UUID-bound account.
+The MCP server supports a Neon/PostgreSQL memory store when `DATABASE_URL` is configured, while retaining SQLite for local development. On first use, ChatGPT should ask for an AI account name, compare it with the active Minecraft player name, and ask for explicit confirmation before linking the Minecraft UUID. The ChatGPT Account Display Name is never used. Later sessions reuse the UUID-bound account.
 
 Implemented MCP tools: `get_active_minecraft_player`, `create_or_get_ai_account`, `get_minecraft_ai_memory`, and `record_minecraft_game_event`. The Fabric mod can send inventory snapshots to `/memory/snapshot`; the server records current inventory per world and item-count deltas as collected or used/removed history. The mod sends a snapshot when its inventory changes. Chest contents and crafting-specific events are not automatically captured yet; they require additional container/crafting event hooks.
 
-For Mod-to-Plugin sync, run the MCP server with `MCP_TRANSPORT=streamable-http`, set a long random `MINECRAFT_AI_MEMORY_TOKEN` on the server, and pass the same token to the Minecraft client as `-Dminecraftaiconnector.memoryToken=...`. Set `-Dminecraftaiconnector.memoryUrl=https://YOUR_HOST/memory/snapshot` (or your trusted LAN URL). Keep the endpoint behind HTTPS or a trusted private network. The token is not stored in the mod JAR. The default SQLite file is `data/minecraft_ai_memory.sqlite3`; back it up with the server stopped or using a consistent SQLite backup method.
+For Mod-to-Plugin sync, run the MCP server with `MCP_TRANSPORT=streamable-http`, set a long random `MINECRAFT_AI_MEMORY_TOKEN` on the server, and pass the same token to the Minecraft client as `-Dminecraftaiconnector.memoryToken=...`. Set `-Dminecraftaiconnector.memoryUrl=https://YOUR_HOST/memory/snapshot` (or your trusted LAN URL). Keep the endpoint behind HTTPS or a trusted private network. The token is not stored in the mod JAR. Without `DATABASE_URL`, the local SQLite file is `data/minecraft_ai_memory.sqlite3`; back it up with the server stopped or using a consistent SQLite backup method.
 
 ## Connected Accounts settings UI
 
@@ -99,10 +99,10 @@ The repository includes a Render Blueprint at `render.yaml`. The current Bluepri
 1. In Render, create a Blueprint and select this GitHub repository.
 2. Confirm the web service is on the Free plan before deploying.
 3. Render generates `MINECRAFT_AI_MEMORY_TOKEN` as a secret. Keep it private; do not paste it into ChatGPT or commit it to Git.
-4. Verify `https://YOUR-SERVICE.onrender.com/healthz` returns `{"status":"ok","service":"minecraft-ai-chatgpt-plugin"}`.
+4. Optionally configure Neon as described below, then verify `https://YOUR-SERVICE.onrender.com/healthz` returns `{"status":"ok","service":"minecraft-ai-chatgpt-plugin"}`.
 5. The Streamable HTTP MCP endpoint is `https://YOUR-SERVICE.onrender.com/mcp`.
 
-**Free-plan storage limitation:** the SQLite database is on the service's ephemeral filesystem. It can be lost when the service is restarted, redeployed, or its instance is replaced. Do not treat Free hosting as durable memory storage. A persistent external database (for example, a managed PostgreSQL service) must be integrated and tested before relying on long-term Minecraft AI memory. Render Free services may also spin down when idle.
+**Persistent memory with Neon:** PostgreSQL support is integrated. Create a Neon project, open its Connect dialog, select the database/role, enable Connection pooling, and copy the pooled connection string (hostname contains `-pooler`). In Render → service → Environment, add `DATABASE_URL` with that value, then redeploy. Keep the URL secret and never commit it. The app automatically creates its memory tables on first use. SQLite remains the fallback for local development when `DATABASE_URL` is absent. Existing SQLite data is not automatically copied into Neon; start with a new Neon database or plan a separate migration if existing records must be retained. Render Free services may spin down when idle, but database records are stored externally in Neon.
 
 The inventory snapshot endpoint requires `Authorization: Bearer <MINECRAFT_AI_MEMORY_TOKEN>`. The public health check does not expose account or database information. For local stdio development, leave `MCP_TRANSPORT=stdio` (the default); Render sets `MCP_TRANSPORT=streamable-http` and supplies the service hostname and port.
 
