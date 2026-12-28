@@ -54,7 +54,7 @@ def _parse_server_address(host: str, port: int) -> tuple[str, int]:
         or any(ch.isspace() for ch in value)
         or "://" in value
         or "/" in value
-        or "\\\\" in value
+        or "\\" in value
     ):
         raise ValueError("Enter a hostname or IP address, optionally with :port; do not enter a URL.")
 
@@ -152,7 +152,7 @@ async def _query_status(host: str, port: int) -> dict[str, Any]:
                 + port.to_bytes(2, "big")
                 + _varint(1)
             )
-            writer.write(_varint(len(handshake)) + handshake + b"\\x01\\x00")
+            writer.write(_varint(len(handshake)) + handshake + b"\x01\x00")
             await writer.drain()
 
             packet_length = await asyncio.wait_for(
