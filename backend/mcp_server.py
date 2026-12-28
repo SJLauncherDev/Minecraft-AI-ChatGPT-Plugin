@@ -1,7 +1,7 @@
-"""MCP tools for Minecraft Java server discovery.
+"""MCP tools for Minecraft Java server discovery and multiplayer requests.
 
-This first milestone intentionally supports status queries only. A real bot login
-and multiplayer join will be added as a separate, authenticated service.
+Server status checks are implemented. Bot login/join remains deliberately disabled
+until a real, separately authenticated client session is integrated and tested.
 """
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import ipaddress
 import json
 import os
 import socket
-from typing import Any
+from typing import Any, Literal
 
 from mcp.server.fastmcp import FastMCP
 
@@ -34,33 +34,67 @@ def _varint(value: int) -> bytes:
 
 def _read_varint(data: bytes, offset: int = 0) -> tuple[int, int]:
     value = 0
-    shift = 0
-    while offset < len(data) and shift < 35:
+    for shift in range(0, 35, 7):
+        if offset >= len(data):
+            break
         byte = data[offset]
         offset += 1
         value |= (byte & 0x7F) << shift
         if not byte & 0x80:
             return value, offset
-        shift += 7
     raise ValueError("Invalid or incomplete Minecraft VarInt")
 
 
-async def _read_varint_stream(reader: asyncio.StreamReader) -> int:
-    value = 0
-    for shift in range(0, 35, 7):
-        byte = (await reader.readexactly(1))[0]
-        value |= (byte & 0x7F) << shift
-        if not byte & 0x80:
-            return value
-    raise ValueError("Invalid Minecraft packet length")
+def _parse_server_address(host: str, port: int) -> tuple[str, int]:
+    """Accept host, host:port, [IPv6]:port, or IPv6 with a separate port."""
+    value = host.strip()
+    if (
+        not value
+        or len(value) > 300
+        or any(ch.isspace() for ch in value)
+        or "://" in value
+        or "/" in value
+        or "\\\\" in value
+    ):
+        raise ValueError("Enter a hostname or IP address, optionally with :port; do not enter a URL.")
+
+    parsed_port = int(port)
+    if not 1 <= parsed_port <= 65535:
+        raise ValueError("Port must be between 1 and 65535.")
+
+    if value.startswith("["):
+        end = value.find("]")
+        if end < 0:
+            raise ValueError("IPv6 addresses with a port must use [address]:port format.")
+        address = value[1:end]
+        suffix = value[end + 1:]
+        if suffix:
+            if not suffix.startswith(":") or not suffix[1:].isdigit():
+                raise ValueError("Use [IPv6-address]:port format.")
+            if parsed_port != 25565:
+                raise ValueError("Specify the port either in the address or in the port argument, not both.")
+            parsed_port = int(suffix[1:])
+        value = address
+    elif value.count(":") == 1:
+        candidate_host, candidate_port = value.rsplit(":", 1)
+        if candidate_port.isdigit():
+            if parsed_port != 25565:
+                raise ValueError("Specify the port either in the address or in the port argument, not both.")
+            value = candidate_host
+            parsed_port = int(candidate_port)
+
+    if not value or len(value.encode("utf-8")) > 255:
+        raise ValueError("Minecraft server hostname must be 1 to 255 UTF-8 bytes.")
+    if not 1 <= parsed_port <= 65535:
+        raise ValueError("Port must be between 1 and 65535.")
+    return value, parsed_port
 
 
 async def _resolve_allowed(host: str, port: int) -> list[str]:
-    if not host or len(host) > 253 or any(ch.isspace() for ch in host):
-        raise ValueError("Enter a valid Minecraft server hostname or IP address.")
     loop = asyncio.get_running_loop()
-    records = await loop.getaddrinfo(
-        host, port, type=socket.SOCK_STREAM, proto=socket.IPPROTO_TCP
+    records = await asyncio.wait_for(
+        loop.getaddrinfo(host, port, type=socket.SOCK_STREAM, proto=socket.IPPROTO_TCP),
+        timeout=CONNECT_TIMEOUT,
     )
     addresses = list(dict.fromkeys(record[4][0] for record in records))
     if not addresses:
@@ -76,6 +110,29 @@ async def _resolve_allowed(host: str, port: int) -> list[str]:
     return addresses
 
 
+async def _read_varint_stream(reader: asyncio.StreamReader) -> int:
+    value = 0
+    for shift in range(0, 35, 7):
+        byte = (await reader.readexactly(1))[0]
+        value |= (byte & 0x7F) << shift
+        if not byte & 0x80:
+            return value
+    raise ValueError("Invalid Minecraft packet length")
+
+
+def _plain_text(value: Any) -> str:
+    if isinstance(value, str):
+        return value[:500]
+    if isinstance(value, list):
+        return "".join(_plain_text(item) for item in value)[:500]
+    if isinstance(value, dict):
+        result = str(value.get("text", ""))
+        for extra in value.get("extra", []) or []:
+            result += _plain_text(extra)
+        return result[:500]
+    return str(value)[:500] if value else ""
+
+
 async def _query_status(host: str, port: int) -> dict[str, Any]:
     addresses = await _resolve_allowed(host, port)
     last_error: Exception | None = None
@@ -89,20 +146,20 @@ async def _query_status(host: str, port: int) -> dict[str, Any]:
             host_bytes = host.encode("utf-8")
             handshake = (
                 _varint(0)
-                + _varint(0)  # protocol version 0: status-only compatibility probe
+                + _varint(0)
                 + _varint(len(host_bytes))
                 + host_bytes
                 + port.to_bytes(2, "big")
-                + _varint(1)  # status state
+                + _varint(1)
             )
-            writer.write(_varint(len(handshake)) + handshake + b"\x01\x00")
+            writer.write(_varint(len(handshake)) + handshake + b"\\x01\\x00")
             await writer.drain()
 
             packet_length = await asyncio.wait_for(
                 _read_varint_stream(reader), timeout=CONNECT_TIMEOUT
             )
-            if packet_length > 1_048_576:
-                raise ValueError("Server status response exceeded the 1 MiB limit.")
+            if packet_length < 1 or packet_length > 1_048_576:
+                raise ValueError("Server status response size is outside the allowed limit.")
             packet = await asyncio.wait_for(
                 reader.readexactly(packet_length), timeout=CONNECT_TIMEOUT
             )
@@ -110,12 +167,15 @@ async def _query_status(host: str, port: int) -> dict[str, Any]:
             if packet_id != 0:
                 raise ValueError("Unexpected Minecraft status packet.")
             json_length, offset = _read_varint(packet, offset)
-            payload = packet[offset : offset + json_length]
-            if len(payload) != json_length:
-                raise ValueError("Truncated Minecraft status JSON.")
-            status = json.loads(payload.decode("utf-8"))
+            if json_length > 1_000_000 or offset + json_length != len(packet):
+                raise ValueError("Invalid or truncated Minecraft status JSON.")
+            status = json.loads(packet[offset:offset + json_length].decode("utf-8"))
+            if not isinstance(status, dict):
+                raise ValueError("Minecraft status response must be a JSON object.")
             players = status.get("players") or {}
             version = status.get("version") or {}
+            if not isinstance(players, dict) or not isinstance(version, dict):
+                raise ValueError("Minecraft status response contains invalid player/version data.")
             return {
                 "online": True,
                 "host": host,
@@ -134,7 +194,7 @@ async def _query_status(host: str, port: int) -> dict[str, Any]:
                 writer.close()
                 try:
                     await writer.wait_closed()
-                except Exception:
+                except (OSError, asyncio.CancelledError):
                     pass
 
     if last_error:
@@ -142,71 +202,86 @@ async def _query_status(host: str, port: int) -> dict[str, Any]:
     raise OSError("Could not connect to the Minecraft server.")
 
 
-def _plain_text(value: Any) -> str:
-    if isinstance(value, str):
-        return value[:500]
-    if isinstance(value, list):
-        return "".join(_plain_text(item) for item in value)[:500]
-    if isinstance(value, dict):
-        if "text" in value:
-            result = str(value.get("text", ""))
-        else:
-            result = ""
-        for extra in value.get("extra", []) or []:
-            result += _plain_text(extra)
-        return result[:500]
-    return str(value)[:500] if value else ""
-
-
 @mcp.tool()
 async def connector_status() -> dict[str, Any]:
-    """Show plugin readiness and which Minecraft integration features are implemented."""
+    """Show implemented capabilities and the planned account/multiplayer choices."""
     return {
         "name": "Minecraft AI ChatGPT Plugin",
         "status": "ready",
         "implemented": ["minecraft_java_server_status"],
-        "planned": ["authenticated_bot_login", "verified_multiplayer_join", "bot_session_management"],
+        "planned": [
+            "microsoft_device_code_account",
+            "authorized_offline_account",
+            "verified_bot_join",
+            "bot_session_management",
+            "co_player_mode",
+            "independent_ai_mode",
+        ],
+        "account_options": ["microsoft", "offline"],
+        "multiplayer_modes": ["co_player", "independent_ai"],
         "private_servers_allowed": ALLOW_PRIVATE,
-        "note": "A server status response does not mean a player has joined."
+        "note": "Account and mode options are design targets, not working login/session features yet.",
     }
 
 
 @mcp.tool()
 async def check_minecraft_server(host: str, port: int = 25565) -> dict[str, Any]:
-    """Check the live status of a Minecraft Java server using its hostname/IP and port."""
-    if not 1 <= int(port) <= 65535:
-        return {"online": False, "error": "Port must be between 1 and 65535."}
+    """Check a Minecraft Java server. The host may be entered as hostname:port."""
     try:
-        return await _query_status(host.strip(), int(port))
+        normalized_host, normalized_port = _parse_server_address(host, port)
+        return await _query_status(normalized_host, normalized_port)
     except PermissionError as exc:
         return {"online": False, "host": host, "port": port, "error": str(exc)}
-    except (OSError, asyncio.TimeoutError, ValueError, json.JSONDecodeError) as exc:
+    except (
+        OSError,
+        asyncio.TimeoutError,
+        asyncio.IncompleteReadError,
+        ValueError,
+        UnicodeDecodeError,
+        json.JSONDecodeError,
+    ) as exc:
         return {
             "online": False,
             "host": host,
             "port": port,
-            "error": f"Could not read Minecraft Java server status: {type(exc).__name__}: {exc}"
+            "error": f"Could not read Minecraft Java server status: {type(exc).__name__}: {exc}",
         }
 
 
 @mcp.tool()
-async def join_minecraft_server(host: str, port: int = 25565, account_type: str = "microsoft") -> dict[str, Any]:
-    """Request a multiplayer bot join. This capability is not implemented in this release.
+async def join_minecraft_server(
+    host: str,
+    port: int = 25565,
+    account_type: Literal["microsoft", "offline"] = "microsoft",
+    mode: Literal["co_player", "independent_ai"] = "co_player",
+) -> dict[str, Any]:
+    """Request a real AI-player join using Microsoft or authorized Offline identity.
 
-    No login is attempted and no player is created. A future implementation will
-    require an explicit account authorization flow and verified server-side join.
+    This release does not yet include the authenticated bot session runtime.
+    It validates the server address but never claims a join or accepts credentials.
     """
+    try:
+        normalized_host, normalized_port = _parse_server_address(host, port)
+    except ValueError as exc:
+        return {
+            "accepted": False,
+            "joined": False,
+            "status": "invalid_request",
+            "error": str(exc),
+        }
     return {
         "accepted": False,
         "joined": False,
-        "host": host,
-        "port": port,
+        "host": normalized_host,
+        "port": normalized_port,
         "account_type_requested": account_type,
+        "mode_requested": mode,
         "status": "not_implemented",
         "message": (
-            "Multiplayer bot login/join is not available yet. The plugin will only "
-            "report joined after a real authenticated client receives server join confirmation."
-        )
+            "The multiplayer client is not connected yet. Microsoft Device Code login, "
+            "owner-authorized Offline login, Co-Player, and Independent AI require the "
+            "real bot-session runtime. No login or connection was attempted."
+        ),
     }
 
 
