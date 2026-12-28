@@ -1,7 +1,8 @@
 """Full Minecraft AI account settings MCP App."""
 from __future__ import annotations
 
-from mcp.server.apps import Apps, ResourceCsp
+from mcp.server.apps import ResourceCsp
+from .connected_accounts_app import apps
 
 RESOURCE_URI = "ui://minecraft-ai-connector/settings.html"
 HTML = r"""<!doctype html>
@@ -72,7 +73,6 @@ $('createGoal').addEventListener('click',async()=>{if(!selected)return notify('S
 app.ontoolresult=()=>loadAll();await app.connect();await loadAll();
 </script></body></html>"""
 
-apps = Apps()
 apps.add_html_resource(
     RESOURCE_URI, HTML,
     name="minecraft-ai-settings",
