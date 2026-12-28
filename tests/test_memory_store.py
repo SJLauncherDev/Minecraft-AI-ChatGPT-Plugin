@@ -54,6 +54,16 @@ class PersistentMemoryTests(unittest.TestCase):
         self.assertEqual(active["profiles"][0]["player_name"], "Steve")
         self.assertEqual(active["profiles"][0]["player_uuid"], self.player_uuid)
 
+    def test_linked_account_listing_contains_no_credentials(self):
+        memory_store.create_or_get_account("Alex", "Alex", self.player_uuid, True)
+        result = memory_store.get_linked_accounts()
+        self.assertEqual(result["count"], 1)
+        account = result["accounts"][0]
+        self.assertEqual(account["player_uuid"], self.player_uuid)
+        self.assertEqual(account["account_name"], "Alex")
+        self.assertNotIn("access_token", account)
+        self.assertNotIn("refresh_token", account)
+
     def test_snapshot_rejected_until_account_is_linked(self):
         result = memory_store.record_inventory_snapshot(self.player_uuid, "world", [])
         self.assertEqual(result["status"], "account_not_linked")
