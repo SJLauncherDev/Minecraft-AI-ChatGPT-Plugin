@@ -212,6 +212,36 @@ async def _query_status(host: str, port: int) -> dict[str, Any]:
 
 
 @mcp.tool()
+async def minecraft_ai_connector_info() -> dict[str, Any]:
+    """Explain Minecraft AI Connector and its relationship with this ChatGPT MCP app.
+
+    Use this when the user asks about Minecraft AI Connector, ChatGPT integration,
+    setup, or which repository contains the Fabric mod versus the ChatGPT tools.
+    """
+    return {
+        "mod": {
+            "name": "Minecraft AI Connector",
+            "type": "Minecraft Java Fabric mod",
+            "minecraft_version": "1.21.11",
+            "java_version": 21,
+            "repository": "https://github.com/SJLauncherDev/Minecraft-ai-connector",
+            "readme": "https://github.com/SJLauncherDev/Minecraft-ai-connector#readme",
+            "purpose": "In-game AI features and the /ai chat command.",
+        },
+        "chatgpt_plugin": {
+            "name": "Minecraft AI ChatGPT Plugin",
+            "type": "Separate MCP app/server",
+            "repository": "https://github.com/SJLauncherDev/Minecraft-AI-ChatGPT-Plugin",
+            "readme": "https://github.com/SJLauncherDev/Minecraft-AI-ChatGPT-Plugin#readme",
+            "purpose": "Expose Minecraft-related tools and project information to a connected ChatGPT client.",
+        },
+        "relationship": "The Fabric mod and MCP app are separate projects. They may communicate through a documented backend/API when that integration is implemented; neither project is automatically installed by the other.",
+        "chatgpt_usage": "When this MCP app is connected and enabled in ChatGPT, ask about Minecraft AI Connector or how the mod works with ChatGPT. ChatGPT can call this information tool and the other enabled MCP tools. If the app is not connected, this tool is unavailable.",
+        "capabilities_note": "The current MCP release implements Minecraft Java server status checks. Authenticated multiplayer bot login and verified world joining are not implemented yet.",
+    }
+
+
+@mcp.tool()
 async def connector_status() -> dict[str, Any]:
     """Show implemented capabilities and the planned account/multiplayer choices."""
     return {
