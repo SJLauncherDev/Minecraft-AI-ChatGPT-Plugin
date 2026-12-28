@@ -94,17 +94,18 @@ These are two independent projects/repositories. They communicate through the au
 
 ## Deploy on Render (public HTTPS MCP endpoint)
 
-The repository includes a Render Blueprint at `render.yaml`. To deploy:
+The repository includes a Render Blueprint at `render.yaml`. The current Blueprint uses Render's Free web-service plan and does not attach a persistent disk.
 
-1. In Render, create a new Blueprint and select this GitHub repository.
-2. Review the web service and its persistent disk, then approve deployment.
-3. Render generates `MINECRAFT_AI_MEMORY_TOKEN` as a secret. Copy it only into the trusted Minecraft client/mod configuration; never paste it into ChatGPT or commit it to Git.
-4. After deployment, verify `https://YOUR-SERVICE.onrender.com/healthz` returns a small JSON health response.
-5. The MCP endpoint is `https://YOUR-SERVICE.onrender.com/mcp`. Use this HTTPS URL when adding the custom MCP connector in a compatible ChatGPT workspace.
-6. Keep the Render persistent disk mounted at `/opt/render/project/src/data`; the SQLite database is stored there and survives service restarts/deploys.
+1. In Render, create a Blueprint and select this GitHub repository.
+2. Confirm the web service is on the Free plan before deploying.
+3. Render generates `MINECRAFT_AI_MEMORY_TOKEN` as a secret. Keep it private; do not paste it into ChatGPT or commit it to Git.
+4. Verify `https://YOUR-SERVICE.onrender.com/healthz` returns `{"status":"ok","service":"minecraft-ai-chatgpt-plugin"}`.
+5. The Streamable HTTP MCP endpoint is `https://YOUR-SERVICE.onrender.com/mcp`.
 
-The inventory snapshot endpoint now requires `Authorization: Bearer <MINECRAFT_AI_MEMORY_TOKEN>`. Requests are rejected if the server token is missing or does not match. The public health check does not expose account or database information.
+**Free-plan storage limitation:** the SQLite database is on the service's ephemeral filesystem. It can be lost when the service is restarted, redeployed, or its instance is replaced. Do not treat Free hosting as durable memory storage. A persistent external database (for example, a managed PostgreSQL service) must be integrated and tested before relying on long-term Minecraft AI memory. Render Free services may also spin down when idle.
 
-**Hosting note:** Render persistent disks require a paid web-service plan. Do not remove the disk or change the SQLite path to ephemeral storage if you need account memory to persist. Keep one service instance for this SQLite-backed deployment; horizontal scaling needs a shared database design.
+The inventory snapshot endpoint requires `Authorization: Bearer <MINECRAFT_AI_MEMORY_TOKEN>`. The public health check does not expose account or database information. For local stdio development, leave `MCP_TRANSPORT=stdio` (the default); Render sets `MCP_TRANSPORT=streamable-http` and supplies the service hostname and port.
 
-For local stdio development, leave `MCP_TRANSPORT=stdio` (the default). Render sets `MCP_TRANSPORT=streamable-http` and supplies the service hostname and port.
+### Test the deployed MCP endpoint
+
+Run the **Remote MCP smoke test** workflow from GitHub Actions (`Actions` → `Remote MCP smoke test` → `Run workflow`). It initializes a real Streamable HTTP MCP session, lists tools, and calls `connector_status`. A browser GET to `/mcp` is not a valid MCP protocol test and may return a missing-session-ID error.
