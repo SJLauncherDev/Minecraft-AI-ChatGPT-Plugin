@@ -22,7 +22,7 @@ async def check(url: str) -> None:
     async with streamable_http_client(url) as (read_stream, write_stream):
         async with ClientSession(read_stream, write_stream) as session:
             init = await session.initialize()
-            print(f"Initialize: {init.protocolVersion}")
+            print(f"Initialize: {init.protocol_version}")
             result = await session.list_tools()
             names = {tool.name for tool in result.tools}
             print(f"Tools discovered: {len(names)}")
