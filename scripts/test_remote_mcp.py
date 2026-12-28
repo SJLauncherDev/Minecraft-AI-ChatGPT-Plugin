@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import sys
+import traceback
 
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
@@ -43,8 +44,17 @@ def main() -> int:
     args = parser.parse_args()
     try:
         asyncio.run(check(args.url))
-    except Exception as exc:
+    except BaseException as exc:
         print(f"REMOTE MCP SMOKE TEST FAILED: {type(exc).__name__}: {exc}", file=sys.stderr)
+        traceback.print_exception(exc, file=sys.stderr)
+        if isinstance(exc, BaseExceptionGroup):
+            def report_group(group: BaseExceptionGroup, prefix: str = "") -> None:
+                for index, child in enumerate(group.exceptions, 1):
+                    label = f"{prefix}{index}"
+                    print(f"CAUSE {label}: {type(child).__name__}: {child}", file=sys.stderr)
+                    if isinstance(child, BaseExceptionGroup):
+                        report_group(child, label + ".")
+            report_group(exc)
         return 1
     return 0
 
