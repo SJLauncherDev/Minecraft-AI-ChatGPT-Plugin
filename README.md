@@ -108,4 +108,4 @@ The inventory snapshot endpoint requires `Authorization: Bearer <MINECRAFT_AI_ME
 
 ### Test the deployed MCP endpoint
 
-Run the **Remote MCP smoke test** workflow from GitHub Actions (`Actions` → `Remote MCP smoke test` → `Run workflow`). It initializes a real Streamable HTTP MCP session, lists tools, and calls `connector_status`. A browser GET to `/mcp` is not a valid MCP protocol test and may return a missing-session-ID error.
+Run the **Remote MCP smoke test** workflow from GitHub Actions (`Actions` → `Remote MCP smoke test` → `Run workflow`); it also runs automatically on pushes to `main`. It initializes a real Streamable HTTP MCP session, lists tools, and calls `connector_status`. A browser GET to `/mcp` is not a valid MCP protocol test and may return a missing-session-ID error.
