@@ -1,6 +1,14 @@
 import unittest
 
-from backend.mcp_server import _parse_server_address, _plain_text, _read_varint, _varint
+from backend.mcp_server import _parse_server_address, _plain_text, _read_varint, _valid_memory_token, _varint
+
+
+class MemoryTokenTests(unittest.TestCase):
+    def test_requires_configured_and_matching_bearer_token(self):
+        self.assertTrue(_valid_memory_token("secret-value", "secret-value"))
+        self.assertFalse(_valid_memory_token("", "secret-value"))
+        self.assertFalse(_valid_memory_token("wrong", "secret-value"))
+        self.assertFalse(_valid_memory_token("secret-value", ""))
 
 
 class ServerAddressTests(unittest.TestCase):
