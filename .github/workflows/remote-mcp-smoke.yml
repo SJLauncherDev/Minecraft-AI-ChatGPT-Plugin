@@ -1,0 +1,29 @@
+name: Remote MCP smoke test
+
+on:
+  workflow_dispatch:
+    inputs:
+      mcp_url:
+        description: Full public Streamable HTTP MCP endpoint URL
+        required: true
+        default: https://minecraft-ai-chatgpt-plugin.onrender.com/mcp
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  remote-mcp-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install MCP SDK
+        run: pip install -r backend/requirements.txt
+      - name: Initialize remote MCP and list tools
+        run: python scripts/test_remote_mcp.py --url "${{ inputs.mcp_url }}"
