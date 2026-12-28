@@ -2,6 +2,10 @@
 
 A standalone MCP server that connects ChatGPT to Minecraft Java multiplayer utilities. This repository is separate from the **Minecraft AI Connector Fabric mod**.
 
+## ChatGPT conversation behavior
+
+When this MCP app is connected and a user asks ChatGPT about **Minecraft AI Connector**, the app provides a dedicated `minecraft_ai_connector_info` tool. Its tool description and response explain that the Fabric mod and this MCP plugin are separate projects, how they complement each other, and where to find each README. ChatGPT decides when to call connected tools; this repository cannot force responses in chats where the app is not connected or available.
+
 ## Current scope
 
 - MCP server using the official Python MCP SDK.
@@ -43,6 +47,7 @@ Do not paste Microsoft passwords, access tokens, refresh tokens, or session secr
 | Tool | Purpose |
 |---|---|
 | `connector_status` | Reports plugin readiness and implemented capabilities. |
+| `minecraft_ai_connector_info` | Explains the separate Fabric mod, how it relates to this ChatGPT MCP app, and links to both projects. |
 | `check_minecraft_server` | Queries a Java server's status and player sample. |
 | `join_minecraft_server` | Reports bot-join capability status; currently not implemented. |
 
