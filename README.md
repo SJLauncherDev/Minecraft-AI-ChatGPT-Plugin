@@ -10,7 +10,7 @@ When this MCP app is connected and a user asks ChatGPT about **Minecraft AI Conn
 
 The MCP server now includes a SQLite-backed memory store. On first use, ChatGPT should ask for an AI account name, compare it with the active Minecraft player name, and ask for explicit confirmation before linking the Minecraft UUID. The ChatGPT Account Display Name is never used. Later sessions reuse the UUID-bound account.
 
-Implemented MCP tools: `create_or_get_ai_account`, `get_minecraft_ai_memory`, and `record_minecraft_game_event`. The Fabric mod can send inventory snapshots to `/memory/snapshot`; the server records current inventory per world and item-count deltas as collected or used/removed history. The mod sends a snapshot when its inventory changes. Chest contents and crafting-specific events are not automatically captured yet; they require additional container/crafting event hooks.
+Implemented MCP tools: `get_active_minecraft_player`, `create_or_get_ai_account`, `get_minecraft_ai_memory`, and `record_minecraft_game_event`. The Fabric mod can send inventory snapshots to `/memory/snapshot`; the server records current inventory per world and item-count deltas as collected or used/removed history. The mod sends a snapshot when its inventory changes. Chest contents and crafting-specific events are not automatically captured yet; they require additional container/crafting event hooks.
 
 For Mod-to-Plugin sync, run the MCP server with `MCP_TRANSPORT=streamable-http`, set a long random `MINECRAFT_AI_MEMORY_TOKEN` on the server, and pass the same token to the Minecraft client as `-Dminecraftaiconnector.memoryToken=...`. Set `-Dminecraftaiconnector.memoryUrl=https://YOUR_HOST/memory/snapshot` (or your trusted LAN URL). Keep the endpoint behind HTTPS or a trusted private network. The token is not stored in the mod JAR. The default SQLite file is `data/minecraft_ai_memory.sqlite3`; back it up with the server stopped or using a consistent SQLite backup method.
 
@@ -57,7 +57,7 @@ Do not paste Microsoft passwords, access tokens, refresh tokens, or session secr
 | `connector_status` | Reports plugin readiness and implemented capabilities. |
 | `minecraft_ai_connector_info` | Explains the separate Fabric mod, how it relates to this ChatGPT MCP app, and links to both projects. |
 | `check_minecraft_server` | Queries a Java server's status and player sample. |
-| `join_minecraft_server` | Reports bot-join capability status; currently not implemented. |\n| `create_or_get_ai_account` | Creates/reuses an account after matching the Minecraft name and confirming UUID linking. |\n| `get_minecraft_ai_memory` | Restores saved inventory and game history for a Minecraft UUID. |\n| `record_minecraft_game_event` | Stores user-approved game event records. |
+| `join_minecraft_server` | Reports bot-join capability status; currently not implemented. |\n| `get_active_minecraft_player` | Finds the latest Minecraft player name and UUID reported by the mod for first-time setup. |\n| `create_or_get_ai_account` | Creates/reuses an account after matching the Minecraft name and confirming UUID linking. |\n| `get_minecraft_ai_memory` | Restores saved inventory and game history for a Minecraft UUID. |\n| `record_minecraft_game_event` | Stores user-approved game event records. |
 
 ## Multiplayer design documents
 
