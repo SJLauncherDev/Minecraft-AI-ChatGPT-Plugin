@@ -46,6 +46,13 @@ Do not paste Microsoft passwords, access tokens, refresh tokens, or session secr
 | `check_minecraft_server` | Queries a Java server's status and player sample. |
 | `join_minecraft_server` | Reports bot-join capability status; currently not implemented. |
 
+## Multiplayer design documents
+
+- [Account providers and multiplayer modes](docs/ACCOUNT_AND_MULTIPLAYER.md) — Microsoft Device Code, authorized Offline profiles, Co-Player and Independent AI design.
+- [Bot client compatibility](docs/BOT_CLIENT_COMPATIBILITY.md) — Minecraft 1.21.11 protocol/client compatibility and verification gates.
+
+The Java bot-client module currently performs a status-only compatibility probe. It does not log in or join a world.
+
 ## Related project: Minecraft AI Connector Mod
 
 - [Minecraft AI Connector](https://github.com/SJLauncherDev/Minecraft-ai-connector) — separate Fabric mod for in-game AI.
