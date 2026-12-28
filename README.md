@@ -90,3 +90,21 @@ The Java bot-client module currently performs a status-only compatibility probe.
 - This repository — standalone ChatGPT MCP integration and future headless multiplayer bot service.
 
 These are two independent projects/repositories. They communicate through the authenticated memory snapshot endpoint when both are configured; neither is required to build the other.
+
+
+## Deploy on Render (public HTTPS MCP endpoint)
+
+The repository includes a Render Blueprint at `render.yaml`. To deploy:
+
+1. In Render, create a new Blueprint and select this GitHub repository.
+2. Review the web service and its persistent disk, then approve deployment.
+3. Render generates `MINECRAFT_AI_MEMORY_TOKEN` as a secret. Copy it only into the trusted Minecraft client/mod configuration; never paste it into ChatGPT or commit it to Git.
+4. After deployment, verify `https://YOUR-SERVICE.onrender.com/healthz` returns a small JSON health response.
+5. The MCP endpoint is `https://YOUR-SERVICE.onrender.com/mcp`. Use this HTTPS URL when adding the custom MCP connector in a compatible ChatGPT workspace.
+6. Keep the Render persistent disk mounted at `/opt/render/project/src/data`; the SQLite database is stored there and survives service restarts/deploys.
+
+The inventory snapshot endpoint now requires `Authorization: Bearer <MINECRAFT_AI_MEMORY_TOKEN>`. Requests are rejected if the server token is missing or does not match. The public health check does not expose account or database information.
+
+**Hosting note:** Render persistent disks require a paid web-service plan. Do not remove the disk or change the SQLite path to ephemeral storage if you need account memory to persist. Keep one service instance for this SQLite-backed deployment; horizontal scaling needs a shared database design.
+
+For local stdio development, leave `MCP_TRANSPORT=stdio` (the default). Render sets `MCP_TRANSPORT=streamable-http` and supplies the service hostname and port.
