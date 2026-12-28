@@ -20,6 +20,16 @@ The plugin exposes an interactive MCP App at `ui://minecraft-ai-connector/connec
 
 The app uses the official MCP Apps extension in MCP Python SDK 2.x and the `@modelcontextprotocol/ext-apps` browser SDK. Hosts that do not support MCP Apps can still use the ordinary account tools.
 
+## Minecraft AI Settings UI
+
+The plugin exposes a full in-chat settings MCP App at `ui://minecraft-ai-connector/settings.html` through the `open_minecraft_ai_settings` tool. It includes Overview, Accounts, AI Memory, Personality, Goals, Permissions, and Privacy sections. The selected linked account is resolved by Minecraft Player UUID.
+
+The UI reads linked accounts, saved inventory/game memory, personality preferences, and goals from the existing backend tools. Personality changes and goal creation/status updates are persisted through those tools. Account creation/linking remains in the dedicated Connected Accounts panel and still requires explicit confirmation.
+
+Permissions and Privacy sections accurately describe current capabilities and limitations: per-action permission enforcement, Microsoft OAuth, data export, and permanent deletion are not implemented by this release. No fake toggles are shown for unavailable features.
+
+To open it in a compatible ChatGPT MCP Apps host, ask: **“Open Minecraft AI Settings.”**
+
 ## Current scope
 
 - MCP server using the official Python MCP SDK 2.x, including the MCP Apps extension.
