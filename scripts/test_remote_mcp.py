@@ -6,7 +6,7 @@ import asyncio
 import sys
 
 from mcp import ClientSession
-from mcp.client.streamable_http import streamablehttp_client
+from mcp.client.streamable_http import streamable_http_client
 
 
 REQUIRED_TOOLS = {
@@ -18,7 +18,7 @@ REQUIRED_TOOLS = {
 
 
 async def check(url: str) -> None:
-    async with streamablehttp_client(url) as (read_stream, write_stream, _):
+    async with streamable_http_client(url) as (read_stream, write_stream):
         async with ClientSession(read_stream, write_stream) as session:
             init = await session.initialize()
             print(f"Initialize: {init.protocolVersion}")
