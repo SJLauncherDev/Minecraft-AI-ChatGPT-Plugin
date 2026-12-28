@@ -36,7 +36,7 @@ mcp = FastMCP(
         "management requests, do not pretend an action occurred: check connector_status and explain that session management "
         "is not implemented unless a corresponding implemented tool exists. If the target server or requested action is "
         "ambiguous, ask one concise clarification instead of guessing. "
-        "For Minecraft memory, never use the ChatGPT Account Display Name. On first use ask for an AI account name; it must match the active Minecraft player name and the player must confirm UUID linking. Reuse the same UUID-bound account on later sessions. Restore saved memory with get_minecraft_ai_memory. " 
+        "For Minecraft memory, never use the ChatGPT Account Display Name. On first use call get_active_minecraft_player to retrieve the active Minecraft player name and UUID, ask the user for an AI account name, require an exact case-insensitive name match and explicit confirmation before calling create_or_get_ai_account, and reuse the same UUID-bound account on later sessions. Restore saved memory with get_minecraft_ai_memory. " 
         "The selected design defaults are Microsoft account, both multiplayer modes (Co-Player plus Independent AI), "
         "detailed progress, and automatic language matching. These are design defaults, not proof that login or multiplayer "
         "works. Report only progress actually emitted by tools. Never claim authentication, a bot session, disconnection, "
