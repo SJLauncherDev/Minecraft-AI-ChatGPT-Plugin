@@ -46,9 +46,10 @@ Do not paste Microsoft passwords, access tokens, refresh tokens, or session secr
 | `check_minecraft_server` | Queries a Java server's status and player sample. |
 | `join_minecraft_server` | Reports bot-join capability status; currently not implemented. |
 
-## Project separation
+## Related project: Minecraft AI Connector Mod
 
-- [Minecraft AI Connector](https://github.com/SJLauncherDev/Minecraft-ai-connector) — Fabric mod for in-game AI.
-- This repository — ChatGPT MCP integration and future headless multiplayer bot service.
+- [Minecraft AI Connector](https://github.com/SJLauncherDev/Minecraft-ai-connector) — separate Fabric mod for in-game AI.
+- [Mod README and setup](https://github.com/SJLauncherDev/Minecraft-ai-connector#readme)
+- This repository — standalone ChatGPT MCP integration and future headless multiplayer bot service.
 
-The two projects may communicate through a documented API later, but neither is required to build the other.
+These are two independent projects/repositories. They may communicate through a documented API later, but neither is required to build the other.
