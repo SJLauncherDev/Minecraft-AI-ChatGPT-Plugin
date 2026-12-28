@@ -15,6 +15,7 @@ from typing import Any, Literal
 
 from mcp.server import MCPServer as FastMCP
 from mcp.server.mcpserver.context import Context
+from mcp.server.transport_security import TransportSecuritySettings
 
 from .settings_app import apps as settings_apps
 from starlette.requests import Request
@@ -52,6 +53,11 @@ mcp = FastMCP(
 
 CONNECT_TIMEOUT = max(1.0, min(float(os.getenv("MINECRAFT_CONNECT_TIMEOUT", "5")), 15.0))
 ALLOW_PRIVATE = os.getenv("MINECRAFT_ALLOW_PRIVATE_SERVERS", "false").lower() == "true"
+
+
+def _valid_memory_token(provided: str, expected: str) -> bool:
+    """Compare a supplied bearer token without leaking timing information."""
+    return bool(expected) and bool(provided) and hmac.compare_digest(provided, expected)
 
 
 def _varint(value: int) -> bytes:
@@ -339,9 +345,29 @@ async def update_minecraft_goal(
         return {"updated": False, "status": "invalid_request", "error": str(exc)}
 
 
+@mcp.custom_route("/healthz", methods=["GET"])
+async def health_check(request: Request) -> JSONResponse:
+    """Render health probe; intentionally returns no secrets or player data."""
+    return JSONResponse({"status": "ok", "service": "minecraft-ai-chatgpt-plugin"})
+
+
 @mcp.custom_route("/memory/snapshot", methods=["POST"])
 async def receive_inventory_snapshot(request: Request) -> JSONResponse:
-    """Receive current inventory snapshots from the separate Fabric mod."""
+    """Receive authenticated inventory snapshots from the separate Fabric mod."""
+    expected_token = os.getenv("MINECRAFT_AI_MEMORY_TOKEN", "")
+    if not expected_token:
+        return JSONResponse(
+            {"saved": False, "status": "server_not_configured"},
+            status_code=503,
+        )
+    authorization = request.headers.get("authorization", "")
+    scheme, _, provided_token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not _valid_memory_token(provided_token.strip(), expected_token):
+        return JSONResponse(
+            {"saved": False, "status": "unauthorized"},
+            status_code=401,
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     try:
         body = await request.json()
         result = memory_store.record_inventory_snapshot(
@@ -498,4 +524,30 @@ async def join_minecraft_server(
 
 
 if __name__ == "__main__":
-    mcp.run()
+    transport = os.getenv("MCP_TRANSPORT", "stdio").strip().lower()
+    if transport == "streamable-http":
+        port = int(os.getenv("PORT", "10000"))
+        external_hostname = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
+        if not external_hostname:
+            raise RuntimeError(
+                "RENDER_EXTERNAL_HOSTNAME must be set when MCP_TRANSPORT=streamable-http."
+            )
+        security = TransportSecuritySettings(
+            enable_dns_rebinding_protection=True,
+            allowed_hosts=[external_hostname, f"{external_hostname}:*"],
+            allowed_origins=[
+                "https://chatgpt.com",
+                "https://chat.openai.com",
+            ],
+        )
+        mcp.run(
+            transport="streamable-http",
+            host="0.0.0.0",
+            port=port,
+            streamable_http_path="/mcp",
+            transport_security=security,
+        )
+    elif transport == "stdio":
+        mcp.run()
+    else:
+        raise RuntimeError("MCP_TRANSPORT must be either 'stdio' or 'streamable-http'.")
