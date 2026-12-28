@@ -1,0 +1,24 @@
+name: Validate MCP Plugin
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Compile Python sources
+        run: python -m compileall -q backend
+      - name: Import MCP server
+        run: python -c "from backend.mcp_server import mcp; print(mcp.name)"
