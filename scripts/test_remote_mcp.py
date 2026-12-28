@@ -32,7 +32,7 @@ async def check(url: str) -> None:
             if missing:
                 raise RuntimeError("Missing expected tools: " + ", ".join(sorted(missing)))
             status = await session.call_tool("connector_status", {})
-            if status.isError:
+            if status.is_error:
                 raise RuntimeError("connector_status returned an MCP error")
             print("connector_status: OK")
             print("REMOTE MCP SMOKE TEST PASSED")
