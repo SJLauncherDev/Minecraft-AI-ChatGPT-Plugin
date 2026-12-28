@@ -442,7 +442,7 @@ async def connector_status() -> dict[str, Any]:
             "language": "match_user"
         },
         "private_servers_allowed": ALLOW_PRIVATE,
-        "memory": {"storage": "SQLite persistent database", "identity": "Minecraft Player UUID", "chatgpt_display_name_used": False, "inventory_snapshots": True, "item_delta_history": True, "automatic_chest_capture": False},
+        "memory": {"storage": "PostgreSQL (Neon) when DATABASE_URL is configured; otherwise local SQLite", "identity": "Minecraft Player UUID", "chatgpt_display_name_used": False, "inventory_snapshots": True, "item_delta_history": True, "automatic_chest_capture": False},
         "note": "Persistent account and inventory memory APIs are implemented. Automatic chest/crafting capture requires additional mod event hooks. Microsoft login, bot sessions, and world joining are not implemented yet.",
     }
 
