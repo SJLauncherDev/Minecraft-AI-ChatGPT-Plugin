@@ -18,6 +18,13 @@ class PersistentMemoryTests(unittest.TestCase):
         self.env.stop()
         self.tempdir.cleanup()
 
+    def test_database_health_reports_sqlite_connection_without_secrets(self):
+        result = memory_store.database_health()
+        self.assertTrue(result["connected"])
+        self.assertEqual(result["backend"], "sqlite")
+        self.assertNotIn("url", result)
+        self.assertNotIn("password", result)
+
     def test_account_requires_name_match_and_confirmation_then_reuses_uuid(self):
         mismatch = memory_store.create_or_get_account("Builder", "Steve", self.player_uuid, True)
         self.assertEqual(mismatch["status"], "name_mismatch")
