@@ -104,6 +104,19 @@ def initialize() -> None:
         _initialize_schema(db)
 
 
+def database_health() -> dict[str, Any]:
+    """Verify the configured database and schema without returning credentials or host details."""
+    backend = "postgresql" if _database_url() else "sqlite"
+    try:
+        initialize()
+        with _connect() as db:
+            db.execute("SELECT 1").fetchone()
+        return {"connected": True, "backend": backend}
+    except Exception as exc:
+        # Exception messages from database drivers can contain connection details.
+        return {"connected": False, "backend": backend, "error_type": type(exc).__name__}
+
+
 def create_or_get_account(account_name: str, player_name: str, player_uuid: str,
                           confirmed: bool) -> dict[str, Any]:
     initialize()
