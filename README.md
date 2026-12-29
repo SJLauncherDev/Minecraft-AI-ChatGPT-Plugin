@@ -8,7 +8,7 @@ When this MCP app is connected and a user asks ChatGPT about **Minecraft AI Conn
 
 ## Persistent Minecraft AI account and memory
 
-The MCP server supports a Neon/PostgreSQL memory store when `DATABASE_URL` is configured, while retaining SQLite for local development. On first use, ChatGPT should ask for an AI account name, compare it with the active Minecraft player name, and ask for explicit confirmation before linking the Minecraft UUID. The ChatGPT Account Display Name is never used. Later sessions reuse the UUID-bound account.
+The MCP server supports a Neon/PostgreSQL memory store when `DATABASE_URL` is configured, while retaining SQLite for local development. On first use, ChatGPT should ask for an AI account name, compare it with the active Minecraft player name, and ask for explicit confirmation before linking the Minecraft UUID. The ChatGPT Account Display Name is never used. Later sessions reuse the UUID-bound account. The secret-free database readiness check is available at `/database/healthz`; it reports only whether the configured database is reachable and whether the backend is PostgreSQL or SQLite. It never returns the connection string, password, hostname, or player data.
 
 Implemented MCP tools: `get_active_minecraft_player`, `create_or_get_ai_account`, `get_minecraft_ai_memory`, and `record_minecraft_game_event`. The Fabric mod can send inventory snapshots to `/memory/snapshot`; the server records current inventory per world and item-count deltas as collected or used/removed history. The mod sends a snapshot when its inventory changes. Chest contents and crafting-specific events are not automatically captured yet; they require additional container/crafting event hooks.
 
