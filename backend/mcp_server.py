@@ -351,6 +351,16 @@ async def health_check(request: Request) -> JSONResponse:
     return JSONResponse({"status": "ok", "service": "minecraft-ai-chatgpt-plugin"})
 
 
+@mcp.custom_route("/database/healthz", methods=["GET"])
+async def database_health_check(request: Request) -> JSONResponse:
+    """Check database connectivity without exposing credentials, hostnames, or player data."""
+    result = memory_store.database_health()
+    return JSONResponse(
+        {"status": "ok" if result["connected"] else "unavailable", **result},
+        status_code=200 if result["connected"] else 503,
+    )
+
+
 @mcp.custom_route("/memory/snapshot", methods=["POST"])
 async def receive_inventory_snapshot(request: Request) -> JSONResponse:
     """Receive authenticated inventory snapshots from the separate Fabric mod."""
