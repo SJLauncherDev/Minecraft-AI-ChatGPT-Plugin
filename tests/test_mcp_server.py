@@ -1,11 +1,13 @@
 import unittest
+import asyncio
+from unittest.mock import patch
 import os
 import tempfile
 
 from backend import memory_store
 
 from backend.minecraft_commands import search_commands
-from backend.mcp_server import _parse_server_address, _plain_text, _read_varint, _valid_memory_token, _varint
+from backend.mcp_server import (_parse_server_address, _plain_text, _read_varint, _valid_memory_token, _varint, _memory_rate_limit_allowed, _read_bounded_request_body)
 
 
 class MemoryTokenTests(unittest.TestCase):
@@ -14,6 +16,45 @@ class MemoryTokenTests(unittest.TestCase):
         self.assertFalse(_valid_memory_token("", "secret-value"))
         self.assertFalse(_valid_memory_token("wrong", "secret-value"))
         self.assertFalse(_valid_memory_token("secret-value", ""))
+
+
+class MemorySnapshotProtectionTests(unittest.TestCase):
+    def test_rate_limit_blocks_after_configured_limit(self):
+        async def check():
+            with patch("backend.mcp_server.MEMORY_RATE_LIMIT_PER_MINUTE", 1):
+                backend_module = __import__("backend.mcp_server", fromlist=["_MEMORY_RATE_LIMITS"])
+                backend_module._MEMORY_RATE_LIMITS.clear()
+                first = await _memory_rate_limit_allowed("test-client")
+                second = await _memory_rate_limit_allowed("test-client")
+                backend_module._MEMORY_RATE_LIMITS.clear()
+                return first, second
+        first, second = asyncio.run(check())
+        self.assertEqual(first, (True, 0))
+        self.assertFalse(second[0])
+        self.assertGreaterEqual(second[1], 1)
+
+    def test_bounded_reader_rejects_declared_oversize(self):
+        class FakeRequest:
+            headers = {"content-length": "5000"}
+            async def stream(self):
+                yield b"x"
+        async def check():
+            with patch("backend.mcp_server.MEMORY_MAX_BODY_BYTES", 1024):
+                with self.assertRaisesRegex(ValueError, "request_too_large"):
+                    await _read_bounded_request_body(FakeRequest())
+        asyncio.run(check())
+
+    def test_bounded_reader_rejects_chunked_oversize(self):
+        class FakeRequest:
+            headers = {}
+            async def stream(self):
+                yield b"x" * 700
+                yield b"y" * 400
+        async def check():
+            with patch("backend.mcp_server.MEMORY_MAX_BODY_BYTES", 1024):
+                with self.assertRaisesRegex(ValueError, "request_too_large"):
+                    await _read_bounded_request_body(FakeRequest())
+        asyncio.run(check())
 
 
 class ServerAddressTests(unittest.TestCase):
