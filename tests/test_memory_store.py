@@ -85,6 +85,22 @@ class PersistentMemoryTests(unittest.TestCase):
         self.assertIn(("minecraft:diamond", -2, "used_or_removed"), deltas)
         self.assertIn(("minecraft:iron_ingot", 2, "collected"), deltas)
 
+    def test_inventory_snapshot_records_live_player_state_for_chatgpt_memory(self):
+        memory_store.create_or_get_account("Alex", "Alex", self.player_uuid, True)
+        result = memory_store.record_inventory_snapshot(
+            self.player_uuid, "world-a",
+            [{"item_id": "minecraft:torch", "count": 12}],
+            "Alex",
+            {"dimension": "minecraft:overworld", "x": 12.5, "y": 64, "z": -8,
+             "health": 18.0, "hunger": 17, "experience_level": 4},
+        )
+        self.assertTrue(result["saved"])
+        memory = memory_store.get_memory(self.player_uuid)
+        states = [event for event in memory["game_history"] if event["event_type"] == "player_state"]
+        self.assertEqual(len(states), 1)
+        self.assertEqual(states[0]["details"]["dimension"], "minecraft:overworld")
+        self.assertEqual(states[0]["details"]["experience_level"], 4)
+
     def test_mod_profile_is_discoverable_before_account_creation(self):
         memory_store.register_player_profile("Steve", self.player_uuid, "minecraft:overworld")
         active = memory_store.get_active_player_profiles()
