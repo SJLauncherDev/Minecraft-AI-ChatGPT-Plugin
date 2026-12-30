@@ -401,6 +401,7 @@ async def receive_inventory_snapshot(request: Request) -> JSONResponse:
             str(body.get("world_id", "unknown")),
             body.get("inventory", []),
             str(body.get("player_name", "")),
+            body.get("game_context") if isinstance(body.get("game_context"), dict) else None,
         )
         return JSONResponse(result, status_code=200 if result.get("saved") else 409)
     except (ValueError, TypeError, json.JSONDecodeError) as exc:
