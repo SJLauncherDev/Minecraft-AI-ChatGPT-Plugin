@@ -1,4 +1,8 @@
 import unittest
+import os
+import tempfile
+
+from backend import memory_store
 
 from backend.minecraft_commands import search_commands
 from backend.mcp_server import _parse_server_address, _plain_text, _read_varint, _valid_memory_token, _varint
@@ -76,6 +80,65 @@ class MinecraftCommandKnowledgeTests(unittest.TestCase):
         result = search_commands("essentialsx_home")
         self.assertEqual(result["commands"], [])
         self.assertFalse(result["server_specific_commands_included"])
+
+
+class LiveServerCommandTreeTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.old_db = os.environ.get("MINECRAFT_AI_MEMORY_DB")
+        self.old_url = os.environ.get("DATABASE_URL")
+        os.environ["MINECRAFT_AI_MEMORY_DB"] = os.path.join(self.temp_dir.name, "test.sqlite3")
+        os.environ.pop("DATABASE_URL", None)
+        memory_store.initialize()
+        self.player_uuid = "12345678-1234-5678-1234-567812345678"
+
+    def tearDown(self):
+        if self.old_db is None:
+            os.environ.pop("MINECRAFT_AI_MEMORY_DB", None)
+        else:
+            os.environ["MINECRAFT_AI_MEMORY_DB"] = self.old_db
+        if self.old_url is None:
+            os.environ.pop("DATABASE_URL", None)
+        else:
+            os.environ["DATABASE_URL"] = self.old_url
+        self.temp_dir.cleanup()
+
+    def test_stores_and_searches_live_nested_commands(self):
+        tree = {"children": [
+            {"name": "home", "executable": True, "children": []},
+            {"name": "essentials", "executable": False, "children": [
+                {"name": "spawn", "executable": True, "children": []}
+            ]},
+        ]}
+        saved = memory_store.record_server_command_tree(self.player_uuid, "server.example|minecraft:overworld", tree)
+        self.assertTrue(saved["saved"])
+        result = memory_store.search_live_server_commands(self.player_uuid, "spawn")
+        self.assertTrue(result["found"])
+        self.assertEqual(result["commands"], [{"command": "essentials spawn", "executable": True}])
+        self.assertEqual(result["permission_scope"], "commands advertised to this connected player")
+
+    def test_rejects_invalid_or_empty_command_tree(self):
+        self.assertEqual(
+            memory_store.record_server_command_tree("bad-uuid", "server", {"children": []})["status"],
+            "invalid_player_uuid",
+        )
+        self.assertEqual(
+            memory_store.record_server_command_tree(self.player_uuid, "server", {"children": []})["status"],
+            "empty_command_tree",
+        )
+
+    def test_reports_missing_tree_and_context_mismatch(self):
+        self.assertEqual(
+            memory_store.search_live_server_commands(self.player_uuid)["status"],
+            "no_live_server_tree",
+        )
+        memory_store.record_server_command_tree(
+            self.player_uuid, "server-a", {"children": [{"name": "spawn", "executable": True}]}
+        )
+        self.assertEqual(
+            memory_store.search_live_server_commands(self.player_uuid, world_id="server-b")["status"],
+            "server_context_mismatch",
+        )
 
 
 if __name__ == "__main__":
