@@ -51,6 +51,10 @@ def _initialize_schema(db) -> None:
             account_id TEXT PRIMARY KEY, account_name TEXT NOT NULL,
             player_name TEXT NOT NULL, player_uuid TEXT NOT NULL UNIQUE,
             created_at TEXT NOT NULL)""",
+        """CREATE TABLE IF NOT EXISTS ai_player_identities (
+            owner_player_uuid TEXT PRIMARY KEY, ai_player_name TEXT NOT NULL UNIQUE,
+            ai_player_uuid TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL)""",
         """CREATE TABLE IF NOT EXISTS player_profiles (
             player_uuid TEXT PRIMARY KEY, player_name TEXT NOT NULL,
             world_id TEXT NOT NULL, last_seen TEXT NOT NULL)""",
@@ -501,3 +505,54 @@ def set_player_permissions(player_uuid: str, permission_mode: str, permissions: 
         _execute(db, "INSERT INTO player_permissions(player_uuid,permission_mode,permissions_json,updated_at) VALUES(?,?,?,?) ON CONFLICT(player_uuid) DO UPDATE SET permission_mode=excluded.permission_mode,permissions_json=excluded.permissions_json,updated_at=excluded.updated_at",
                  (normalized_uuid, permission_mode, json.dumps(clean, sort_keys=True), now))
     return {"saved": True, "permission_mode": permission_mode, "permissions": clean, "updated_at": now}
+
+
+
+def create_or_get_ai_player_identity(owner_player_uuid: str, ai_player_name: str,
+                                     confirmed: bool = False) -> dict[str, Any]:
+    """Create a persistent AI player identity distinct from the human Minecraft profile."""
+    initialize()
+    try:
+        owner_uuid = str(uuid.UUID(owner_player_uuid))
+    except (ValueError, AttributeError):
+        return {"created": False, "status": "invalid_owner_uuid"}
+    name = (ai_player_name or "").strip()
+    if not 3 <= len(name) <= 16 or not all(ch.isascii() and (ch.isalnum() or ch == "_") for ch in name):
+        return {"created": False, "status": "invalid_name",
+                "message": "Minecraft Java usernames must contain 3–16 ASCII letters, digits, or underscores."}
+    if not confirmed:
+        return {"created": False, "status": "confirmation_required",
+                "message": "Confirm creation of this separate AI Minecraft player identity."}
+    now = _now()
+    with _connect() as db:
+        owner = _execute(db, "SELECT 1 FROM ai_accounts WHERE player_uuid=?", (owner_uuid,)).fetchone()
+        if not owner:
+            return {"created": False, "status": "owner_account_not_linked"}
+        existing = _execute(db, "SELECT * FROM ai_player_identities WHERE owner_player_uuid=?", (owner_uuid,)).fetchone()
+        if existing:
+            if existing["ai_player_name"].casefold() != name.casefold():
+                return {"created": False, "status": "identity_already_exists",
+                        "identity": dict(existing),
+                        "message": "This owner already has a persistent AI identity. Use the existing identity or explicitly request a rename flow."}
+            return {"created": False, "status": "existing", "identity": dict(existing)}
+        conflict = _execute(db, "SELECT 1 FROM ai_player_identities WHERE LOWER(ai_player_name)=LOWER(?)", (name,)).fetchone()
+        if conflict:
+            return {"created": False, "status": "name_unavailable"}
+        ai_uuid = str(uuid.uuid4())
+        _execute(db, "INSERT INTO ai_player_identities(owner_player_uuid,ai_player_name,ai_player_uuid,created_at,updated_at) VALUES(?,?,?,?,?)",
+                 (owner_uuid, name, ai_uuid, now, now))
+    return {"created": True, "status": "created",
+            "identity": {"owner_player_uuid": owner_uuid, "ai_player_name": name,
+                         "ai_player_uuid": ai_uuid, "created_at": now, "updated_at": now}}
+
+
+def get_ai_player_identity(owner_player_uuid: str) -> dict[str, Any]:
+    """Restore the same AI identity after plugin reinstall using the linked owner UUID."""
+    initialize()
+    try:
+        owner_uuid = str(uuid.UUID(owner_player_uuid))
+    except (ValueError, AttributeError):
+        return {"found": False, "status": "invalid_owner_uuid"}
+    with _connect() as db:
+        row = _execute(db, "SELECT owner_player_uuid,ai_player_name,ai_player_uuid,created_at,updated_at FROM ai_player_identities WHERE owner_player_uuid=?", (owner_uuid,)).fetchone()
+    return {"found": bool(row), "identity": dict(row) if row else None}
