@@ -504,10 +504,15 @@ async def receive_inventory_snapshot(request: Request) -> JSONResponse:
         if not privacy.get("game_history_sync", False):
             for key in ("health", "hunger", "experience", "experience_level", "command_tree"):
                 game_context.pop(key, None)
-        result = memory_store.record_inventory_snapshot(
-            player_uuid, world_id, inventory, str(body.get("player_name", "")),
-            game_context if game_context else None,
-        )
+        if privacy.get("inventory_sync", False):
+            result = memory_store.record_inventory_snapshot(
+                player_uuid, world_id, inventory, str(body.get("player_name", "")),
+                game_context if game_context else None,
+            )
+        elif game_context:
+            result = memory_store.record_game_event(player_uuid, world_id, "player_state", game_context)
+        else:
+            result = {"saved": True, "status": "no_enabled_snapshot_fields"}
         command_tree = body.get("command_tree") if privacy.get("game_history_sync", False) else None
         if isinstance(command_tree, dict):
             tree_result = memory_store.record_server_command_tree(player_uuid, world_id, command_tree)
