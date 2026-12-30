@@ -493,14 +493,22 @@ async def receive_inventory_snapshot(request: Request) -> JSONResponse:
             raise ValueError("JSON body must be an object")
         player_uuid = str(body.get("player_uuid", ""))
         world_id = str(body.get("world_id", "unknown"))
+        privacy = memory_store.get_player_privacy_settings(player_uuid)
+        if not privacy.get("memory_sync", False):
+            return JSONResponse({"saved": False, "status": "memory_sync_disabled"}, status_code=403)
+        inventory = body.get("inventory", []) if privacy.get("inventory_sync", False) else []
+        game_context = body.get("game_context") if isinstance(body.get("game_context"), dict) else {}
+        if not privacy.get("coordinates_sync", False):
+            for key in ("x", "y", "z", "coordinates", "position"):
+                game_context.pop(key, None)
+        if not privacy.get("game_history_sync", False):
+            for key in ("health", "hunger", "experience", "experience_level", "command_tree"):
+                game_context.pop(key, None)
         result = memory_store.record_inventory_snapshot(
-            player_uuid,
-            world_id,
-            body.get("inventory", []),
-            str(body.get("player_name", "")),
-            body.get("game_context") if isinstance(body.get("game_context"), dict) else None,
+            player_uuid, world_id, inventory, str(body.get("player_name", "")),
+            game_context if game_context else None,
         )
-        command_tree = body.get("command_tree")
+        command_tree = body.get("command_tree") if privacy.get("game_history_sync", False) else None
         if isinstance(command_tree, dict):
             tree_result = memory_store.record_server_command_tree(player_uuid, world_id, command_tree)
             result["command_tree_saved"] = bool(tree_result.get("saved"))
