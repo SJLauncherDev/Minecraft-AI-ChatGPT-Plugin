@@ -8,9 +8,9 @@ When this MCP app is connected and a user asks ChatGPT about **Minecraft AI Conn
 
 ## Persistent Minecraft AI account and memory
 
-The MCP server supports a Neon/PostgreSQL memory store when `DATABASE_URL` is configured, while retaining SQLite for local development. On first use, ChatGPT should ask for an AI account name, compare it with the active Minecraft player name, and ask for explicit confirmation before linking the Minecraft UUID. The ChatGPT Account Display Name is never used. Later sessions reuse the UUID-bound account. The secret-free database readiness check is available at `/database/healthz`; it reports only whether the configured database is reachable and whether the backend is PostgreSQL or SQLite. It never returns the connection string, password, hostname, or player data.
+The MCP server supports a Neon/PostgreSQL memory store when `DATABASE_URL` is configured, while retaining SQLite for local development. The linked human Minecraft profile is the owner key. Separately, the AI player identity has its own user-chosen Minecraft-style username and generated UUID; the identity record is restored by the linked owner UUID after plugin reinstall. The ChatGPT Account Display Name is never used. The generated UUID is an application identity only: it does not create a Mojang/Microsoft Java account, prove ownership of a Minecraft username, or authenticate a bot to online-mode servers. The secret-free database readiness check is available at `/database/healthz`; it reports only whether the configured database is reachable and whether the backend is PostgreSQL or SQLite. It never returns the connection string, password, hostname, or player data.
 
-Implemented MCP tools: `get_active_minecraft_player`, `create_or_get_ai_account`, `get_minecraft_ai_memory`, and `record_minecraft_game_event`. The Fabric mod can send inventory snapshots to `/memory/snapshot`; the server records current inventory per world and item-count deltas as collected or used/removed history. The mod sends a snapshot when its inventory changes. Chest contents and crafting-specific events are not automatically captured yet; they require additional container/crafting event hooks.
+Implemented MCP tools include `get_active_minecraft_player`, `create_or_get_ai_account`, `create_ai_minecraft_player_identity`, `get_ai_minecraft_player_identity`, `get_minecraft_ai_memory`, and `record_minecraft_game_event`. The Fabric mod can send inventory snapshots to `/memory/snapshot`; the server records current inventory per world and item-count deltas as collected or used/removed history. The mod sends a snapshot when its inventory changes. Chest contents and crafting-specific events are not automatically captured yet; they require additional container/crafting event hooks.
 
 For Mod-to-Plugin sync, run the MCP server with `MCP_TRANSPORT=streamable-http`, set a long random `MINECRAFT_AI_MEMORY_TOKEN` on the server, and pass the same token to the Minecraft client as `-Dminecraftaiconnector.memoryToken=...`. Set `-Dminecraftaiconnector.memoryUrl=https://YOUR_HOST/memory/snapshot` (or your trusted LAN URL). Keep the endpoint behind HTTPS or a trusted private network. The token is not stored in the mod JAR. Without `DATABASE_URL`, the local SQLite file is `data/minecraft_ai_memory.sqlite3`; back it up with the server stopped or using a consistent SQLite backup method.
 
@@ -26,7 +26,7 @@ The plugin exposes a full in-chat settings MCP App at `ui://minecraft-ai-connect
 
 The UI reads linked accounts, saved inventory/game memory, personality preferences, and goals from the existing backend tools. Personality changes and goal creation/status updates are persisted through those tools. Account creation/linking remains in the dedicated Connected Accounts panel and still requires explicit confirmation.
 
-Permissions and Privacy sections accurately describe current capabilities and limitations: per-action permission enforcement, Microsoft OAuth, data export, and permanent deletion are not implemented by this release. No fake toggles are shown for unavailable features.
+Permission preferences are stored per linked human Minecraft UUID and the Settings app includes a separate persistent AI player identity card. These preferences are not yet enforced by every gameplay tool; Microsoft OAuth, data export, and permanent deletion are not implemented. The AI identity is not a real Microsoft-authenticated account.
 
 To open it in a compatible ChatGPT MCP Apps host, ask: **“Open Minecraft AI Settings.”**
 
@@ -74,7 +74,9 @@ Do not paste Microsoft passwords, access tokens, refresh tokens, or session secr
 | `minecraft_ai_connector_info` | Explains the separate Fabric mod, how it relates to this ChatGPT MCP app, and links to both projects. |
 | `check_minecraft_server` | Queries a Java server's status and player sample. |
 | `join_minecraft_server` | Reports bot-join capability status; currently not implemented. |
-| `get_active_minecraft_player` | Finds the latest Minecraft player name and UUID reported by the mod for first-time setup. |\n| `create_or_get_ai_account` | Creates/reuses an account after matching the Minecraft name and confirming UUID linking. |\n| `get_minecraft_ai_memory` | Restores saved inventory and game history for a Minecraft UUID. |\n| `record_minecraft_game_event` | Stores user-approved game event records. |
+| `get_active_minecraft_player` | Finds the latest Minecraft player name and UUID reported by the mod for first-time setup. |\n| `create_or_get_ai_account` | Links the human Minecraft profile after explicit confirmation. |
+| `create_ai_minecraft_player_identity` | Creates a separate AI username and generated persistent UUID after confirmation. |
+| `get_ai_minecraft_player_identity` | Restores the same AI identity after plugin reinstall. |\n| `get_minecraft_ai_memory` | Restores saved inventory and game history for a Minecraft UUID. |\n| `record_minecraft_game_event` | Stores user-approved game event records. |
 
 ## Multiplayer design documents
 
