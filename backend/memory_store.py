@@ -88,6 +88,10 @@ def _initialize_schema(db) -> None:
             player_uuid TEXT PRIMARY KEY, personality TEXT NOT NULL DEFAULT 'friendly_companion',
             language TEXT NOT NULL DEFAULT 'auto', response_style TEXT NOT NULL DEFAULT 'detailed',
             updated_at TEXT NOT NULL)""",
+        """CREATE TABLE IF NOT EXISTS player_privacy_settings (
+            player_uuid TEXT PRIMARY KEY, memory_sync INTEGER NOT NULL DEFAULT 0,
+            inventory_sync INTEGER NOT NULL DEFAULT 0, coordinates_sync INTEGER NOT NULL DEFAULT 0,
+            game_history_sync INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)""",
         """CREATE TABLE IF NOT EXISTS player_permissions (
             player_uuid TEXT PRIMARY KEY, permission_mode TEXT NOT NULL DEFAULT 'low_risk',
             permissions_json TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL)""",
@@ -476,6 +480,33 @@ def get_goals(player_uuid: str, world_id: str | None = None, limit: int = 50) ->
 _PERMISSION_KEYS = {"read_memory", "read_inventory", "read_server_info", "send_chat", "execute_commands", "join_server", "move_player", "interact_blocks", "manage_ai_account"}
 _PERMISSION_MODES = {"always_ask", "read_only", "low_risk", "allow_all"}
 
+
+def get_player_privacy_settings(player_uuid: str) -> dict[str, Any]:
+    """Return explicit opt-in snapshot categories for one linked Minecraft player."""
+    initialize()
+    normalized_uuid = str(uuid.UUID(player_uuid))
+    defaults = {"memory_sync": False, "inventory_sync": False, "coordinates_sync": False, "game_history_sync": False}
+    with _connect() as db:
+        row = _execute(db, "SELECT memory_sync,inventory_sync,coordinates_sync,game_history_sync,updated_at FROM player_privacy_settings WHERE player_uuid=?", (normalized_uuid,)).fetchone()
+    if not row:
+        return {"found": False, **defaults}
+    return {"found": True, **{key: bool(row[key]) for key in defaults}, "updated_at": row["updated_at"]}
+
+
+def set_player_privacy_settings(player_uuid: str, settings: Any) -> dict[str, Any]:
+    """Persist explicit privacy choices; the master switch gates every snapshot category."""
+    initialize()
+    normalized_uuid = str(uuid.UUID(player_uuid))
+    if not isinstance(settings, dict):
+        raise ValueError("settings must be an object")
+    defaults = get_player_privacy_settings(normalized_uuid)
+    clean = {key: bool(settings.get(key, defaults[key])) for key in ("memory_sync", "inventory_sync", "coordinates_sync", "game_history_sync")}
+    if not clean["memory_sync"]:
+        clean.update(inventory_sync=False, coordinates_sync=False, game_history_sync=False)
+    now = _now()
+    with _connect() as db:
+        _execute(db, "INSERT INTO player_privacy_settings(player_uuid,memory_sync,inventory_sync,coordinates_sync,game_history_sync,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(player_uuid) DO UPDATE SET memory_sync=excluded.memory_sync,inventory_sync=excluded.inventory_sync,coordinates_sync=excluded.coordinates_sync,game_history_sync=excluded.game_history_sync,updated_at=excluded.updated_at", (normalized_uuid, int(clean["memory_sync"]), int(clean["inventory_sync"]), int(clean["coordinates_sync"]), int(clean["game_history_sync"]), now))
+    return {"saved": True, **clean, "updated_at": now}
 
 def get_player_permissions(player_uuid: str) -> dict[str, Any]:
     """Return account-scoped permission preferences; defaults are conservative."""
