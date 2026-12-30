@@ -87,6 +87,36 @@ class PersistentMemoryTests(unittest.TestCase):
         self.assertEqual(restored["language"], "ta")
         self.assertEqual(restored["response_style"], "concise")
 
+    def test_permission_preferences_default_to_low_risk_and_persist(self):
+        defaults = memory_store.get_player_permissions(self.player_uuid)
+        self.assertEqual(defaults["permission_mode"], "low_risk")
+        self.assertTrue(defaults["permissions"]["read_memory"])
+        self.assertFalse(defaults["permissions"]["join_server"])
+        saved = memory_store.set_player_permissions(
+            self.player_uuid, "allow_all",
+            {"read_memory": True, "join_server": True, "execute_commands": True},
+        )
+        self.assertTrue(saved["saved"])
+        restored = memory_store.get_player_permissions(self.player_uuid)
+        self.assertEqual(restored["permission_mode"], "allow_all")
+        self.assertTrue(restored["permissions"]["join_server"])
+        self.assertTrue(restored["permissions"]["execute_commands"])
+
+    def test_low_risk_and_read_only_modes_disable_high_impact_actions(self):
+        low = memory_store.set_player_permissions(
+            self.player_uuid, "low_risk",
+            {"read_memory": True, "join_server": True, "execute_commands": True},
+        )
+        self.assertTrue(low["permissions"]["read_memory"])
+        self.assertFalse(low["permissions"]["join_server"])
+        self.assertFalse(low["permissions"]["execute_commands"])
+        read_only = memory_store.set_player_permissions(
+            self.player_uuid, "read_only",
+            {"read_memory": True, "send_chat": True},
+        )
+        self.assertTrue(read_only["permissions"]["read_memory"])
+        self.assertFalse(read_only["permissions"]["send_chat"])
+
     def test_goals_are_persistent_and_world_scoped(self):
         memory_store.create_or_get_account("Alex", "Alex", self.player_uuid, True)
         created = memory_store.create_goal(
