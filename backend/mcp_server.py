@@ -11,6 +11,8 @@ import hmac
 import json
 import os
 import socket
+import time
+from collections import defaultdict, deque
 from typing import Any, Literal
 
 from mcp.server import MCPServer as FastMCP
@@ -55,6 +57,52 @@ mcp = FastMCP(
 
 CONNECT_TIMEOUT = max(1.0, min(float(os.getenv("MINECRAFT_CONNECT_TIMEOUT", "5")), 15.0))
 ALLOW_PRIVATE = os.getenv("MINECRAFT_ALLOW_PRIVATE_SERVERS", "false").lower() == "true"
+
+MEMORY_MAX_BODY_BYTES = max(1024, min(int(os.getenv("MINECRAFT_MEMORY_MAX_BODY_BYTES", "262144")), 2_097_152))
+MEMORY_RATE_LIMIT_PER_MINUTE = max(1, min(int(os.getenv("MINECRAFT_MEMORY_RATE_LIMIT_PER_MINUTE", "60")), 600))
+_MEMORY_RATE_WINDOW_SECONDS = 60.0
+_MEMORY_RATE_LIMITS: dict[str, deque[float]] = {}
+_MEMORY_RATE_LOCK = asyncio.Lock()
+
+
+async def _memory_rate_limit_allowed(client_ip: str) -> tuple[bool, int]:
+    """Process-local per-IP limiter for the authenticated snapshot endpoint."""
+    now = time.monotonic()
+    async with _MEMORY_RATE_LOCK:
+        timestamps = _MEMORY_RATE_LIMITS.setdefault(client_ip, deque())
+        while timestamps and now - timestamps[0] >= _MEMORY_RATE_WINDOW_SECONDS:
+            timestamps.popleft()
+        if len(timestamps) >= MEMORY_RATE_LIMIT_PER_MINUTE:
+            retry_after = max(1, int(_MEMORY_RATE_WINDOW_SECONDS - (now - timestamps[0])))
+            return False, retry_after
+        timestamps.append(now)
+        if len(_MEMORY_RATE_LIMITS) > 2048:
+            stale = [ip for ip, values in _MEMORY_RATE_LIMITS.items()
+                     if not values or now - values[-1] >= _MEMORY_RATE_WINDOW_SECONDS]
+            for ip in stale[:1024]:
+                _MEMORY_RATE_LIMITS.pop(ip, None)
+        return True, 0
+
+
+async def _read_bounded_request_body(request: Request) -> bytes:
+    """Read request bytes incrementally and reject bodies above the configured cap."""
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            if int(content_length) > MEMORY_MAX_BODY_BYTES:
+                raise ValueError("request_too_large")
+        except ValueError as exc:
+            if str(exc) == "request_too_large":
+                raise
+            raise ValueError("invalid_content_length") from exc
+    chunks: list[bytes] = []
+    total = 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > MEMORY_MAX_BODY_BYTES:
+            raise ValueError("request_too_large")
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 def _valid_memory_token(provided: str, expected: str) -> bool:
@@ -409,7 +457,16 @@ async def database_health_check(request: Request) -> JSONResponse:
 
 @mcp.custom_route("/memory/snapshot", methods=["POST"])
 async def receive_inventory_snapshot(request: Request) -> JSONResponse:
-    """Receive authenticated inventory snapshots from the separate Fabric mod."""
+    """Receive authenticated, size-limited, rate-limited inventory snapshots from the Fabric mod."""
+    client_ip = request.client.host if request.client else "unknown"
+    allowed, retry_after = await _memory_rate_limit_allowed(client_ip)
+    if not allowed:
+        return JSONResponse(
+            {"saved": False, "status": "rate_limited"},
+            status_code=429,
+            headers={"Retry-After": str(retry_after)},
+        )
+
     expected_token = os.getenv("MINECRAFT_AI_MEMORY_TOKEN", "")
     if not expected_token:
         return JSONResponse(
@@ -424,8 +481,16 @@ async def receive_inventory_snapshot(request: Request) -> JSONResponse:
             status_code=401,
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if content_type != "application/json":
+        return JSONResponse({"saved": False, "status": "unsupported_media_type"}, status_code=415)
+
     try:
-        body = await request.json()
+        raw_body = await _read_bounded_request_body(request)
+        body = json.loads(raw_body)
+        if not isinstance(body, dict):
+            raise ValueError("JSON body must be an object")
         player_uuid = str(body.get("player_uuid", ""))
         world_id = str(body.get("world_id", "unknown"))
         result = memory_store.record_inventory_snapshot(
@@ -442,8 +507,14 @@ async def receive_inventory_snapshot(request: Request) -> JSONResponse:
             if tree_result.get("saved"):
                 result["command_count"] = tree_result.get("command_count", 0)
         return JSONResponse(result, status_code=200 if result.get("saved") else 409)
-    except (ValueError, TypeError, json.JSONDecodeError) as exc:
-        return JSONResponse({"saved": False, "status": "invalid_request", "error": str(exc)}, status_code=400)
+    except ValueError as exc:
+        status = 413 if str(exc) == "request_too_large" else 400
+        return JSONResponse(
+            {"saved": False, "status": "request_too_large" if status == 413 else "invalid_request"},
+            status_code=status,
+        )
+    except (TypeError, json.JSONDecodeError):
+        return JSONResponse({"saved": False, "status": "invalid_request"}, status_code=400)
 
 
 @mcp.tool()
