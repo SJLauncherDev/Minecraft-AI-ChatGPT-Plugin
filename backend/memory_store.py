@@ -81,6 +81,9 @@ def _initialize_schema(db) -> None:
             player_uuid TEXT PRIMARY KEY, personality TEXT NOT NULL DEFAULT 'friendly_companion',
             language TEXT NOT NULL DEFAULT 'auto', response_style TEXT NOT NULL DEFAULT 'detailed',
             updated_at TEXT NOT NULL)""",
+        """CREATE TABLE IF NOT EXISTS player_permissions (
+            player_uuid TEXT PRIMARY KEY, permission_mode TEXT NOT NULL DEFAULT 'low_risk',
+            permissions_json TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL)""",
         """CREATE TABLE IF NOT EXISTS goals (
             goal_id TEXT PRIMARY KEY, player_uuid TEXT NOT NULL, world_id TEXT NOT NULL,
             title TEXT NOT NULL, description TEXT NOT NULL, status TEXT NOT NULL,
@@ -450,3 +453,51 @@ def get_goals(player_uuid: str, world_id: str | None = None, limit: int = 50) ->
         item["required_items"] = json.loads(item.pop("required_items_json"))
         goals.append(item)
     return {"found": True, "goals": goals, "count": len(goals)}
+
+_PERMISSION_KEYS = {"read_memory", "read_inventory", "read_server_info", "send_chat", "execute_commands", "join_server", "move_player", "interact_blocks", "manage_ai_account"}
+_PERMISSION_MODES = {"always_ask", "read_only", "low_risk", "allow_all"}
+
+
+def get_player_permissions(player_uuid: str) -> dict[str, Any]:
+    """Return account-scoped permission preferences; defaults are conservative."""
+    initialize()
+    normalized_uuid = str(uuid.UUID(player_uuid))
+    defaults = {"read_memory": True, "read_inventory": True, "read_server_info": True,
+                "send_chat": True, "execute_commands": False, "join_server": False,
+                "move_player": False, "interact_blocks": False, "manage_ai_account": False}
+    with _connect() as db:
+        row = _execute(db, "SELECT permission_mode,permissions_json,updated_at FROM player_permissions WHERE player_uuid=?", (normalized_uuid,)).fetchone()
+    if not row:
+        return {"found": False, "permission_mode": "low_risk", "permissions": defaults}
+    try:
+        stored = json.loads(row["permissions_json"])
+    except (TypeError, json.JSONDecodeError):
+        stored = {}
+    return {"found": True, "permission_mode": row["permission_mode"],
+            "permissions": {key: bool(stored.get(key, value)) for key, value in defaults.items()},
+            "updated_at": row["updated_at"]}
+
+
+def set_player_permissions(player_uuid: str, permission_mode: str, permissions: Any) -> dict[str, Any]:
+    """Persist validated per-player permission preferences."""
+    initialize()
+    normalized_uuid = str(uuid.UUID(player_uuid))
+    if permission_mode not in _PERMISSION_MODES:
+        raise ValueError("invalid permission mode")
+    if not isinstance(permissions, dict):
+        raise ValueError("permissions must be an object")
+    current = get_player_permissions(normalized_uuid)["permissions"]
+    clean = {key: bool(permissions.get(key, current[key])) for key in _PERMISSION_KEYS}
+    if permission_mode == "always_ask":
+        clean = {key: False for key in clean}
+    elif permission_mode == "read_only":
+        for key in ("send_chat", "execute_commands", "join_server", "move_player", "interact_blocks", "manage_ai_account"):
+            clean[key] = False
+    elif permission_mode == "low_risk":
+        for key in ("execute_commands", "join_server", "move_player", "interact_blocks", "manage_ai_account"):
+            clean[key] = False
+    now = _now()
+    with _connect() as db:
+        _execute(db, "INSERT INTO player_permissions(player_uuid,permission_mode,permissions_json,updated_at) VALUES(?,?,?,?) ON CONFLICT(player_uuid) DO UPDATE SET permission_mode=excluded.permission_mode,permissions_json=excluded.permissions_json,updated_at=excluded.updated_at",
+                 (normalized_uuid, permission_mode, json.dumps(clean, sort_keys=True), now))
+    return {"saved": True, "permission_mode": permission_mode, "permissions": clean, "updated_at": now}
