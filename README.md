@@ -2,6 +2,12 @@
 
 A standalone MCP server that connects ChatGPT to Minecraft Java multiplayer utilities. This repository is separate from the **Minecraft AI Connector Fabric mod**.
 
+## License
+
+Original project code owned by SJLauncherDev in this repository is licensed under the **Minecraft AI Connector License (MACL) v1.0**. See [LICENSE](LICENSE) for the complete terms.
+
+Commercial use, modification, redistribution, and sale are permitted when the license is followed. **Attribution to Minecraft AI Connector / SJLauncherDev is mandatory** when distributing the Software or modified versions. Modified distributions must identify their changes. Third-party components remain under their respective licenses; MACL does not relicense them.
+
 ## ChatGPT conversation behavior
 
 When this MCP app is connected and a user asks ChatGPT about **Minecraft AI Connector**, the app provides a dedicated `minecraft_ai_connector_info` tool. Its tool description and response explain that the Fabric mod and this MCP plugin are separate projects, how they complement each other, and where to find each README. ChatGPT decides when to call connected tools; this repository cannot force responses in chats where the app is not connected or available.
@@ -77,9 +83,12 @@ Do not paste Microsoft passwords, access tokens, refresh tokens, or session secr
 | `join_minecraft_server` | Reports bot-join capability status; currently not implemented. |
 | `get_active_minecraft_player` | Finds the latest Minecraft player name and UUID reported by the mod for first-time setup. |
 | `search_minecraft_commands` | Searches the curated vanilla Java command reference. |
-| `search_live_minecraft_commands` | Searches the latest live command tree reported by the mod for a specific player UUID. |\n| `create_or_get_ai_account` | Links the human Minecraft profile after explicit confirmation. |
+| `search_live_minecraft_commands` | Searches the latest live command tree reported by the mod for a specific player UUID. |
+| `create_or_get_ai_account` | Links the human Minecraft profile after explicit confirmation. |
 | `create_ai_minecraft_player_identity` | Creates a separate AI username and generated persistent UUID after confirmation. |
-| `get_ai_minecraft_player_identity` | Restores the same AI identity after plugin reinstall. |\n| `get_minecraft_ai_memory` | Restores saved inventory and game history for a Minecraft UUID. |\n| `record_minecraft_game_event` | Stores user-approved game event records. |
+| `get_ai_minecraft_player_identity` | Restores the same AI identity after plugin reinstall. |
+| `get_minecraft_ai_memory` | Restores saved inventory and game history for a Minecraft UUID. |
+| `record_minecraft_game_event` | Stores user-approved game event records. |
 
 ## Multiplayer design documents
 
@@ -95,7 +104,6 @@ The Java bot-client module currently performs a status-only compatibility probe.
 - This repository — standalone ChatGPT MCP integration and future headless multiplayer bot service.
 
 These are two independent projects/repositories. They communicate through the authenticated memory snapshot endpoint when both are configured; neither is required to build the other.
-
 
 ## Deploy on Render (public HTTPS MCP endpoint)
 
