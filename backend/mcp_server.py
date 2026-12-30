@@ -22,6 +22,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from . import memory_store
+from .minecraft_commands import search_commands
 
 mcp = FastMCP(
     "Minecraft AI ChatGPT Plugin",
@@ -240,6 +241,19 @@ async def _query_status(host: str, port: int) -> dict[str, Any]:
     if last_error:
         raise last_error
     raise OSError("Could not connect to the Minecraft server.")
+
+
+@mcp.tool()
+async def search_minecraft_commands(
+    query: str = "", category: str = "", limit: int = 30,
+) -> dict[str, Any]:
+    """Search the curated Minecraft Java vanilla command reference.
+
+    Use this to explain command syntax, purpose, categories and operator level.
+    It does not execute commands. Server-specific commands and live permissions
+    must be discovered from the connected server/mod command tree.
+    """
+    return search_commands(query, category, limit)
 
 
 @mcp.tool()
