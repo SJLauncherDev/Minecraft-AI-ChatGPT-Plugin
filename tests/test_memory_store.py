@@ -36,6 +36,37 @@ class PersistentMemoryTests(unittest.TestCase):
         self.assertEqual(reused["status"], "existing")
         self.assertEqual(reused["account"]["account_id"], created["account"]["account_id"])
 
+    def test_separate_ai_player_identity_persists_and_is_reused(self):
+        memory_store.create_or_get_account("Alex", "Alex", self.player_uuid, True)
+        pending = memory_store.create_or_get_ai_player_identity(
+            self.player_uuid, "SJ_AI", False
+        )
+        self.assertEqual(pending["status"], "confirmation_required")
+        created = memory_store.create_or_get_ai_player_identity(
+            self.player_uuid, "SJ_AI", True
+        )
+        self.assertTrue(created["created"])
+        self.assertNotEqual(created["identity"]["ai_player_uuid"], self.player_uuid)
+        restored = memory_store.get_ai_player_identity(self.player_uuid)
+        self.assertTrue(restored["found"])
+        self.assertEqual(restored["identity"]["ai_player_name"], "SJ_AI")
+        self.assertEqual(restored["identity"]["ai_player_uuid"], created["identity"]["ai_player_uuid"])
+        reused = memory_store.create_or_get_ai_player_identity(
+            self.player_uuid, "SJ_AI", True
+        )
+        self.assertEqual(reused["status"], "existing")
+        self.assertEqual(reused["identity"]["ai_player_uuid"], created["identity"]["ai_player_uuid"])
+
+    def test_ai_player_identity_rejects_invalid_names_and_unlinked_owner(self):
+        invalid = memory_store.create_or_get_ai_player_identity(
+            self.player_uuid, "bad name", True
+        )
+        self.assertEqual(invalid["status"], "invalid_name")
+        unlinked = memory_store.create_or_get_ai_player_identity(
+            self.player_uuid, "SJ_AI", True
+        )
+        self.assertEqual(unlinked["status"], "owner_account_not_linked")
+
     def test_inventory_snapshot_persists_current_state_and_item_deltas(self):
         memory_store.create_or_get_account("Alex", "Alex", self.player_uuid, True)
         first = memory_store.record_inventory_snapshot(
