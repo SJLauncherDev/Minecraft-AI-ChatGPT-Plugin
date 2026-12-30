@@ -42,7 +42,7 @@ mcp = FastMCP(
         "is not implemented unless a corresponding implemented tool exists. If the target server or requested action is "
         "ambiguous, ask one concise clarification instead of guessing. "
         "When the user asks to open or manage Minecraft AI Plugin settings, invoke the open_minecraft_ai_settings tool; when they ask to link a player account, invoke open_connected_accounts. " 
-        "For Minecraft memory, never use the ChatGPT Account Display Name. On first use call get_active_minecraft_player to retrieve the active Minecraft player name and UUID, ask the user for an AI account name, require an exact case-insensitive name match and explicit confirmation before calling create_or_get_ai_account, and reuse the same UUID-bound account on later sessions. Restore saved memory with get_minecraft_ai_memory, then read preferences with get_minecraft_ai_personality and plans with get_minecraft_goals. Use set_minecraft_ai_personality only when the user requests a preference change. Goal tools store plans and do not authorize autonomous gameplay actions. " 
+        "For Minecraft memory, never use the ChatGPT Account Display Name. Link the human Minecraft profile first using get_active_minecraft_player and create_or_get_ai_account. The AI player identity is separate: call get_ai_minecraft_player_identity using the linked human player UUID; if none exists, ask the user for an AI Minecraft username, then require explicit confirmation before create_ai_minecraft_player_identity. Reuse the returned AI username and AI UUID on later sessions and plugin reinstalls. This database identity is not itself a paid or verified Minecraft Java account and does not authenticate a bot to online-mode servers. Restore saved memory with get_minecraft_ai_memory, then read preferences with get_minecraft_ai_personality and plans with get_minecraft_goals. Use set_minecraft_ai_personality only when the user requests a preference change. Goal tools store plans and do not authorize autonomous gameplay actions. " 
         "The selected design defaults are Microsoft account, both multiplayer modes (Co-Player plus Independent AI), "
         "detailed progress, and automatic language matching. These are design defaults, not proof that login or multiplayer "
         "works. Report only progress actually emitted by tools. Never claim authentication, a bot session, disconnection, "
@@ -266,6 +266,22 @@ async def create_or_get_ai_account(
     """
     return memory_store.create_or_get_account(
         account_name, minecraft_player_name, player_uuid, confirmed
+    )
+
+
+@mcp.tool()
+async def get_ai_minecraft_player_identity(owner_player_uuid: str) -> dict[str, Any]:
+    """Restore the separate persistent AI player name and UUID for a linked human profile."""
+    return memory_store.get_ai_player_identity(owner_player_uuid)
+
+
+@mcp.tool()
+async def create_ai_minecraft_player_identity(
+    owner_player_uuid: str, ai_player_name: str, confirmed: bool = False,
+) -> dict[str, Any]:
+    """Create or reuse a separate persistent AI player identity after explicit confirmation."""
+    return memory_store.create_or_get_ai_player_identity(
+        owner_player_uuid, ai_player_name, confirmed
     )
 
 
