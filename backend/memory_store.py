@@ -229,7 +229,8 @@ def _normalize_inventory(items: Any) -> dict[str, int]:
     return result
 
 
-def record_inventory_snapshot(player_uuid: str, world_id: str, items: Any, player_name: str = "") -> dict[str, Any]:
+def record_inventory_snapshot(player_uuid: str, world_id: str, items: Any, player_name: str = "",
+                             game_context: dict[str, Any] | None = None) -> dict[str, Any]:
     initialize()
     try:
         normalized_uuid = str(uuid.UUID(player_uuid))
@@ -263,7 +264,18 @@ def record_inventory_snapshot(player_uuid: str, world_id: str, items: Any, playe
             "INSERT INTO inventory_snapshots(player_uuid,world_id,captured_at,inventory_json) VALUES(?,?,?,?)",
             (normalized_uuid, world_id, now, json.dumps(current, sort_keys=True)),
         )
-    return {"saved": True, "status": "saved", "item_types": len(current), "captured_at": now}
+    if isinstance(game_context, dict):
+        safe_context = {}
+        for key in ("dimension", "x", "y", "z", "health", "hunger", "experience_level"):
+            value = game_context.get(key)
+            if isinstance(value, (str, int, float)) and not isinstance(value, bool):
+                safe_context[key] = value if not isinstance(value, str) else value[:128]
+        if safe_context:
+            with _connect() as db:
+                _execute(db, "INSERT INTO game_events(player_uuid,world_id,event_type,details_json,recorded_at) VALUES(?,?,?,?,?)",
+                         (normalized_uuid, world_id, "player_state", json.dumps(safe_context), now))
+    return {"saved": True, "status": "saved", "item_types": len(current),
+            "captured_at": now, "state_recorded": bool(game_context)}
 
 
 def record_game_event(player_uuid: str, world_id: str, event_type: str,
