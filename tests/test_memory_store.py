@@ -67,6 +67,23 @@ class PersistentMemoryTests(unittest.TestCase):
         )
         self.assertEqual(unlinked["status"], "owner_account_not_linked")
 
+    def test_privacy_settings_are_opt_in_and_master_switch_clears_categories(self):
+        initial = memory_store.get_player_privacy_settings(self.player_uuid)
+        self.assertFalse(initial["memory_sync"])
+        self.assertFalse(initial["inventory_sync"])
+        enabled = memory_store.set_player_privacy_settings(self.player_uuid, {
+            "memory_sync": True, "inventory_sync": True,
+            "coordinates_sync": True, "game_history_sync": False,
+        })
+        self.assertTrue(enabled["saved"])
+        self.assertTrue(enabled["inventory_sync"])
+        restored = memory_store.get_player_privacy_settings(self.player_uuid)
+        self.assertTrue(restored["coordinates_sync"])
+        disabled = memory_store.set_player_privacy_settings(self.player_uuid, {"memory_sync": False})
+        self.assertFalse(disabled["inventory_sync"])
+        self.assertFalse(disabled["coordinates_sync"])
+        self.assertFalse(disabled["game_history_sync"])
+
     def test_inventory_snapshot_persists_current_state_and_item_deltas(self):
         memory_store.create_or_get_account("Alex", "Alex", self.player_uuid, True)
         first = memory_store.record_inventory_snapshot(
