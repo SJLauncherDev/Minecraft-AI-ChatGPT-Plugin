@@ -257,6 +257,21 @@ async def search_minecraft_commands(
 
 
 @mcp.tool()
+async def search_live_minecraft_commands(
+    player_uuid: str, query: str = "", world_id: str | None = None, limit: int = 50,
+) -> dict[str, Any]:
+    """Search the latest command tree advertised to this player by their connected server.
+
+    Results are permission-scoped to the player who supplied the tree. This reads
+    command names and executable nodes only; it never executes a command.
+    """
+    try:
+        return memory_store.search_live_server_commands(player_uuid, query, world_id, limit)
+    except (ValueError, TypeError) as exc:
+        return {"found": False, "status": "invalid_request", "error": str(exc), "commands": []}
+
+
+@mcp.tool()
 async def get_active_minecraft_player(limit: int = 5) -> dict[str, Any]:
     """Find recent Minecraft player profiles reported by the Fabric mod.
 
@@ -410,13 +425,21 @@ async def receive_inventory_snapshot(request: Request) -> JSONResponse:
         )
     try:
         body = await request.json()
+        player_uuid = str(body.get("player_uuid", ""))
+        world_id = str(body.get("world_id", "unknown"))
         result = memory_store.record_inventory_snapshot(
-            str(body.get("player_uuid", "")),
-            str(body.get("world_id", "unknown")),
+            player_uuid,
+            world_id,
             body.get("inventory", []),
             str(body.get("player_name", "")),
             body.get("game_context") if isinstance(body.get("game_context"), dict) else None,
         )
+        command_tree = body.get("command_tree")
+        if isinstance(command_tree, dict):
+            tree_result = memory_store.record_server_command_tree(player_uuid, world_id, command_tree)
+            result["command_tree_saved"] = bool(tree_result.get("saved"))
+            if tree_result.get("saved"):
+                result["command_count"] = tree_result.get("command_count", 0)
         return JSONResponse(result, status_code=200 if result.get("saved") else 409)
     except (ValueError, TypeError, json.JSONDecodeError) as exc:
         return JSONResponse({"saved": False, "status": "invalid_request", "error": str(exc)}, status_code=400)
