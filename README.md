@@ -33,6 +33,8 @@ The plugin exposes a full in-chat settings MCP App at `ui://minecraft-ai-connect
 
 The UI reads linked accounts, saved inventory/game memory, personality preferences, and goals from the existing backend tools. Personality changes and goal creation/status updates are persisted through those tools. Account creation/linking remains in the dedicated Connected Accounts panel and still requires explicit confirmation.
 
+The Privacy section stores per-player opt-in controls for master Memory Sync, inventory, coordinates, and game history. All four settings default to OFF. The `/memory/snapshot` endpoint enforces these preferences server-side: when master sync is OFF it rejects new snapshots with HTTP 403; when a category is OFF its corresponding fields are discarded before storage. Turning sync off does not erase earlier stored records. The Fabric client also has its own local privacy switches; both the client-side switch and the plugin-side permission must allow a category before new data is stored. In Minecraft, use `/aiprivacy` to inspect local settings and `/aiprivacy memory on|off`, `/aiprivacy inventory on|off`, `/aiprivacy coordinates on|off`, `/aiprivacy history on|off` to manage them.
+
 Permission preferences are stored per linked human Minecraft UUID and the Settings app includes a separate persistent AI player identity card. These preferences are not yet enforced by every gameplay tool; Microsoft OAuth, data export, and permanent deletion are not implemented. The AI identity is not a real Microsoft-authenticated account.
 
 To open it in a compatible ChatGPT MCP Apps host, ask: **“Open Minecraft AI Settings.”**
